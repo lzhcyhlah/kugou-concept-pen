@@ -1,0 +1,51 @@
+{
+  "name": "kugou_concept",
+  "appid": "8001797098718178",
+  "version": "1.0.3",
+  "description": "酷狗音乐概念版（词典笔移植）",
+  "quickjs": {
+    "version": "20200705",
+    "bigNum": false
+  },
+  "simulator": {
+    "path": "",
+    "page": ""
+  },
+  "single-js-bundle": false,
+  "scripts": {
+    "start": "aiot-cli preview",
+    "build": "aiot-cli -p",
+    "build:dev": "aiot-cli",
+    "build:bin": "aiot-cli -q -p",
+    "build:prod": "aiot-cli -c -q -p",
+    "build:bin-nopack": "aiot-cli -q",
+    "build:web": "aiot-cli build-web",
+    "build:simulator": "aiot-cli simulator ./",
+    "upload": "aiot-cli upload -n",
+    "check": "aiot-cli check",
+    "check:beta": "aiot-cli check -b"
+  },
+  "keywords": [
+    "iot",
+    "miniapp"
+  ],
+  "devDependencies": {},
+  "dependencies": {
+    "falcon-ui": "^2.0.2"
+  },
+  "appName": "酷狗概念版",
+  "icon": "icon.png",
+  "props": {
+    "addDesktop": {
+      "coco_platform": true,
+      "almond_platform": true,
+      "x3s_platform": true,
+      "apollo_platform": true,
+      "hermes_platform": true,
+      "hermes_plus_platform": true,
+      "y06_platform": true,
+      "y05_platform": true,
+      "y09p_platform": true
+    }
+  }
+}

@@ -1,0 +1,9 @@
+.falcon_/
+.falcon_tmp/
+node_modules/
+*.amr
+*.amr_tmp/
+*.png
+!icon.png
+*.log
+_tmp/

@@ -1,0 +1,1306 @@
+<template>
+  <div class="app" :style="{ width: layout.w + 'px', height: layout.h + 'px' }">
+    <!-- ===== 播放页（全屏，左右分栏） ===== -->
+    <div v-if="playerOpen" class="player" :style="{ width: layout.w + 'px', height: layout.h + 'px' }">
+      <div class="p-left" :style="{ width: layout.pLeft + 'px' }">
+        <div class="p-top">
+          <div class="p-close" @click="playerOpen = false"><text class="p-close-t">收起</text></div>
+          <text class="p-time">{{ fmtTime(sec) }}</text>
+        </div>
+        <text class="p-title">{{ curName || '未在播放' }}</text>
+        <text class="p-sub">{{ paused ? '已暂停' : '正在播放' }}</text>
+        <div class="p-ctl">
+          <div class="pbtn" @click="prev"><text class="pbtn-t">上一首</text></div>
+          <div class="pbtn pbtn-main" @click="pauseOrResume"><text class="pbtn-t">{{ paused ? '继续' : '暂停' }}</text></div>
+          <div class="pbtn" @click="next"><text class="pbtn-t">下一首</text></div>
+        </div>
+      </div>
+      <div class="p-right">
+        <text class="p-lyric">{{ playerLyric }}</text>
+      </div>
+    </div>
+
+    <!-- ===== 主壳：左栏 + 内容 ===== -->
+    <div v-else class="shell" :style="{ width: layout.w + 'px', height: layout.h + 'px' }">
+      <!-- 左栏 -->
+      <div class="rail" :style="{ width: layout.railW + 'px' }">
+        <div :class="page === 'home' ? 'rbtn rbtn-on' : 'rbtn'" @click="railTop">
+          <text class="rbtn-t">{{ page === 'home' ? '首页' : '返回' }}</text>
+        </div>
+        <div class="rfill"></div>
+        <div :class="page === 'ranks' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('ranks')">
+          <text class="rbtn-t">发现</text>
+        </div>
+        <div :class="page === 'mine' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('mine')">
+          <text class="rbtn-t">我的</text>
+        </div>
+        <div :class="page === 'settings' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('settings')">
+          <text class="rbtn-t">设置</text>
+        </div>
+      </div>
+
+      <!-- 内容区 -->
+      <div class="main">
+        <div class="topbar">
+          <text class="t-title">{{ pageTitle }}</text>
+          <text class="t-sub">{{ pageSub }}</text>
+          <div class="tfill"></div>
+          <div class="sbox" :style="{ width: layout.searchW + 'px' }" @click="openKeyboard">
+            <text class="sbox-t">{{ kw || '搜索歌曲' }}</text>
+          </div>
+          <div class="sgo" @click="doSearch"><text class="sgo-t">搜索</text></div>
+          <text class="t-status">{{ status }}</text>
+        </div>
+
+        <!-- 首页：横向卡片流 -->
+        <div v-if="page === 'home'" class="home">
+          <scroller class="cardrow" scroll-direction="horizontal" :show-scrollbar="false">
+            <div class="card card-now" :style="{ width: layout.cardNow + 'px' }" @click="openPlayer">
+              <text class="cn-label">正在播放</text>
+              <text class="cn-title">{{ curName || '未在播放' }}</text>
+              <text class="cn-sub">{{ curIndex >= 0 ? '已播 ' + sec + ' 秒 · 点击进入播放页' : '去「每日推荐」挑一首' }}</text>
+              <text class="cn-lyric">{{ currentLyric }}</text>
+            </div>
+
+            <div class="card" :style="{ width: layout.cardW + 'px' }" @click="openRec">
+              <text class="c-glyph">日</text>
+              <text class="c-title">每日推荐</text>
+              <text class="c-sub">{{ recSongs.length }} 首歌曲</text>
+            </div>
+
+            <div class="card" :style="{ width: layout.cardW + 'px' }" @click="switchPage('sheets')">
+              <text class="c-glyph">歌</text>
+              <text class="c-title">推荐歌单</text>
+              <text class="c-sub">{{ recSheets.length }} 个歌单</text>
+            </div>
+
+            <div class="card" :style="{ width: layout.cardW + 'px' }" @click="switchPage('ranks')">
+              <text class="c-glyph">榜</text>
+              <text class="c-title">音乐榜单</text>
+              <text class="c-sub">{{ ranks.length ? ranks.length + ' 个榜单' : 'TOP500 · 飙升榜…' }}</text>
+            </div>
+
+            <div class="card" :style="{ width: layout.cardW + 'px' }" @click="switchPage('mine')">
+              <text class="c-glyph">我</text>
+              <text class="c-title">我的歌单</text>
+              <text class="c-sub">{{ token ? (nick || '已登录') : '未登录' }}</text>
+            </div>
+          </scroller>
+        </div>
+
+        <!-- 歌曲列表页 -->
+        <scroller v-else-if="page === 'songs'" :key="'sg' + listKey" class="list">
+          <div v-for="(it, i) in songs" :key="i" :class="i === curIndex ? 'srow srow-on' : 'srow'" @click="playRow(i)">
+            <text :class="i === curIndex ? 'sidx sidx-on' : 'sidx'">{{ i + 1 }}</text>
+            <text :class="i === curIndex ? 'sname sname-on' : 'sname'">{{ it.name }} · {{ it.singer }}</text>
+          </div>
+          <div v-if="!songs.length" class="sempty"><text class="sempty-t">暂无歌曲</text></div>
+        </scroller>
+
+        <!-- 推荐歌单列表页 -->
+        <scroller v-else-if="page === 'sheets'" class="list">
+          <div v-for="(it, i) in recSheets" :key="i" class="srow" @click="openSheet(it)">
+            <text class="sidx">{{ i + 1 }}</text>
+            <text class="sname">{{ it.name }}</text>
+          </div>
+          <div v-if="!recSheets.length" class="sempty"><text class="sempty-t">加载中…</text></div>
+        </scroller>
+
+        <!-- 榜单列表页 -->
+        <scroller v-else-if="page === 'ranks'" class="list">
+          <div v-for="(it, i) in ranks" :key="i" class="srow" @click="openRank(it)">
+            <text class="sidx">{{ i + 1 }}</text>
+            <text class="sname">{{ it.name }}</text>
+          </div>
+          <div v-if="!ranks.length" class="sempty"><text class="sempty-t">加载中…</text></div>
+        </scroller>
+
+        <!-- 我的 -->
+        <div v-else-if="page === 'mine'" class="mine">
+          <div v-if="loginState === 'qr'" class="qrwrap">
+            <qrcode :key="qrSeq" class="qrbig" :value="loginUrl" level="Q" color="black" />
+            <div class="qrhint">
+              <text class="qrhint-t">用手机酷狗 App 扫码</text>
+              <text class="qrhint-s">扫码后在手机上点「确认登录」</text>
+              <div class="qrhint-b" @click="cancelLogin"><text class="qrhint-bt">取消</text></div>
+            </div>
+          </div>
+          <div v-else class="minewrap">
+            <div class="acct">
+              <div class="avatar"><text class="avatar-t">{{ initial }}</text></div>
+              <text class="acct-nick">{{ nick || '未登录' }}</text>
+              <text class="acct-vip">{{ token ? vipLabel : '扫码登录后可领取 VIP' }}</text>
+              <div class="tfill"></div>
+              <div v-if="!token" class="abtn abtn-main" @click="doLogin"><text class="abtn-t">扫码登录</text></div>
+              <div v-else class="abtn" @click="logout"><text class="abtn-t">退出</text></div>
+              <div v-if="token" class="abtn abtn-main" @click="doClaim('day')"><text class="abtn-t">听歌领VIP</text></div>
+              <div v-if="token" class="abtn abtn-main" @click="doClaim('ad')"><text class="abtn-t">看广告领VIP</text></div>
+            </div>
+            <text class="mine-h">我的歌单</text>
+            <scroller class="list mine-list">
+              <div v-for="(it, i) in mySheets" :key="i" class="srow" @click="openSheet(it)">
+                <text class="sidx">{{ i + 1 }}</text>
+                <text class="sname">{{ it.name }}</text>
+              </div>
+              <div v-if="!mySheets.length" class="sempty"><text class="sempty-t">{{ token ? '暂无歌单' : '登录后显示你的歌单' }}</text></div>
+            </scroller>
+          </div>
+        </div>
+
+        <!-- 设置 -->
+        <div v-else class="settings">
+          <div class="scol" :style="{ width: layout.setCol + 'px' }">
+            <text class="sh">播放设置</text>
+            <div class="srow2" @click="toggleSetting('autoStop')">
+              <text class="sname">退出即停</text>
+              <div :class="autoStop ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ autoStop ? '开' : '关' }}</text></div>
+            </div>
+            <div class="srow2" @click="toggleSetting('showLyric')">
+              <text class="sname">显示歌词</text>
+              <div :class="showLyric ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ showLyric ? '开' : '关' }}</text></div>
+            </div>
+            <div class="srow2" @click="toggleSetting('sysPlayer')">
+              <text class="sname">系统播放器</text>
+              <div :class="sysPlayer ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ sysPlayer ? '开' : '关' }}</text></div>
+            </div>
+          </div>
+          <div class="scol" :style="{ width: layout.setCol + 'px' }">
+            <text class="sh">关于</text>
+            <text class="sline">酷狗概念版 · 词典笔移植版</text>
+            <text class="sline2">v1.0.3 · 非官方客户端</text>
+            <text class="sline2">作者：星夜</text>
+            <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import globalModule from 'global'
+import { save as persistSave, load as persistLoad } from '@/utils/persist.js'
+import {
+  search,
+  fcQrKey,
+  fcQrCheck,
+  fcVipInfo,
+  fcClaim,
+  fcRecommend,
+  fcSheets,
+  fcSheetSongs,
+  fcRankList,
+  fcRankSongs,
+  fcSongUrl,
+  fcLyric,
+  directLyric,
+  getUrl,
+  fcMySheets,
+} from '@/utils/kugou.js'
+import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
+
+const TEST_AUTO = false
+
+let globalCache = null
+function getGlobalModule() {
+  if (!globalCache) globalCache = new globalModule.Global()
+  return globalCache
+}
+
+export default {
+  name: 'index',
+  data() {
+    return {
+      page: 'home',
+      songsFrom: 'home',
+      kw: '',
+      status: '就绪',
+      recSheets: [],
+      recSongs: [],
+      recPage: 1,
+      ranks: [],
+      mySheets: [],
+      songs: [],
+      songsTitle: '',
+      curIndex: -1,
+      curName: '',
+      curUrl: '',
+      sec: 0,
+      paused: false,
+      playerOpen: false,
+      listKey: 0,
+      autoStop: true,
+      showLyric: false,
+      sysPlayer: false,
+      lyricLines: [],
+      badList: [],
+      loginState: 'none',
+      qrSeq: 0,
+      loginUrl: '',
+      token: '',
+      userId: '',
+      nick: '',
+      vipOn: false,
+      vipLabel: '未登录',
+    }
+  },
+  computed: {
+    layout() {
+      const sz = screenSize()
+      const c = contentWidthPx()
+      const pLeft = Math.min(480, Math.round(c * 0.52))
+      return {
+        w: sz.w,
+        h: sz.h,
+        railW: vh(25),
+        cardNow: Math.round(c * 0.42),
+        cardW: Math.round(c * 0.225),
+        pLeft: pLeft,
+        pRight: Math.max(1, c - pLeft),
+        setCol: Math.floor((c - 40) / 2),
+        searchW: Math.round(c * 0.15),
+      }
+    },
+    pageTitle() {
+      if (this.page === 'home') return '酷狗概念版'
+      if (this.page === 'songs') return this.songsTitle || '歌曲'
+      if (this.page === 'sheets') return '推荐歌单'
+      if (this.page === 'ranks') return '音乐榜单'
+      if (this.page === 'mine') return '我的'
+      return '设置'
+    },
+    pageSub() {
+      if (this.page === 'home') return '酷狗音乐 · 词典笔版'
+      if (this.page === 'songs') return this.songs.length + ' 首'
+      if (this.page === 'sheets') return this.recSheets.length + ' 个'
+      if (this.page === 'ranks') return this.ranks.length + ' 个'
+      if (this.page === 'mine') return this.token ? this.nick || '' : ''
+      return 'v1.0.3'
+    },
+    initial() {
+      const n = this.nick || 'M'
+      return String(n).slice(0, 1)
+    },
+    playerLyric() {
+      if (this.lyricLines.length) {
+        const l = this.currentLyric
+        return l || '♪'
+      }
+      return '暂无歌词'
+    },
+    currentLyric() {
+      const lines = this.lyricLines
+      if (!lines.length) return ''
+      let text = ''
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].t <= this.sec) text = lines[i].text
+        else break
+      }
+      return text
+    },
+  },
+  mounted() {
+    this.inputTaskUuid = ''
+    this.editFinished = (uuid, jsonData) => {
+      if (uuid !== this.inputTaskUuid) return
+      try {
+        const r = JSON.parse(jsonData)
+        if (r && r.editConfirmed) {
+          this.kw = String(r.text || '').replace(/\n/g, '').slice(0, 30)
+          this.doSearch()
+        }
+      } catch (e) {
+        this.log('edit-parse-err', String(e))
+      }
+      if (this.inputTaskUuid) getGlobalModule().closeTextEdit(this.inputTaskUuid)
+      this.inputTaskUuid = ''
+    }
+    try {
+      getGlobalModule().textEditFinished.on(this.editFinished)
+    } catch (e) {
+      this.log('edit-listen-err', String(e))
+    }
+
+    this.player = null
+    this.manualStop = false
+    this.curId = ''
+    this.pollTimer = null
+    this.loadSettings().then(() => {
+      if (TEST_AUTO) this.autoTest()
+      else this.loadDiscover()
+    })
+  },
+  methods: {
+    log(k, v) {
+      console.warn('UI|' + k + '|' + String(v).slice(0, 160))
+    },
+    fmtTime(sec) {
+      const s = Number(sec) || 0
+      const m = Math.floor(s / 60)
+      const r = s % 60
+      return m + ':' + (r < 10 ? '0' + r : r)
+    },
+    // ---------- 导航 ----------
+    switchPage(p) {
+      if (p === 'ranks' && !this.ranks.length) this.loadRanks()
+      if (p === 'mine') {
+        this.refreshVip()
+        if (this.token) this.loadMySheets()
+      }
+      this.page = p
+    },
+    railTop() {
+      if (this.page === 'home') {
+        this.loadDiscover()
+        return
+      }
+      this.goBack()
+    },
+    goBack() {
+      if (this.page === 'songs') this.page = this.songsFrom || 'home'
+      else this.page = 'home'
+    },
+    openPlayer() {
+      if (this.curIndex >= 0) this.playerOpen = true
+      else this.status = '还没有播放歌曲'
+    },
+    openRec() {
+      this.songsFrom = 'home'
+      this.songs = this.recSongs
+      this.songsTitle = '每日推荐'
+      this.curIndex = -1
+      this.listKey++
+      this.page = 'songs'
+    },
+    // ---------- 设置存取 ----------
+    async loadSettings() {
+      let obj = null
+      try {
+        obj = await persistLoad($dataDir)
+        this.log('load', obj ? 'from dir' : 'empty')
+      } catch (e) {
+        this.log('load-err', String(e))
+      }
+      if (obj) {
+        if (typeof obj.autoStop === 'boolean') this.autoStop = obj.autoStop
+        if (typeof obj.showLyric === 'boolean') this.showLyric = obj.showLyric
+      }
+      try {
+        const tk = await persistLoad($dataDir, 'tk')
+        if (tk && tk.token) {
+          this.token = tk.token
+          this.userId = tk.userid || ''
+          this.vipLabel = '已登录'
+        }
+      } catch (e) {}
+      try {
+        const prof = await persistLoad($dataDir, 'pf')
+        if (prof && prof.nick) this.nick = prof.nick
+      } catch (e) {}
+      $falcon.__autoStop = this.autoStop
+      $falcon.__token = this.token
+      this.log('settings', JSON.stringify(obj).slice(0, 80))
+    },
+    async saveSettings() {
+      try {
+        const ok = await persistSave($dataDir, { autoStop: this.autoStop, showLyric: this.showLyric })
+        if (this.token) await persistSave($dataDir, { token: this.token, userid: this.userId }, 'tk')
+        $falcon.__token = this.token
+        this.log('save', ok ? 'ok' : 'fail')
+      } catch (e) {
+        this.log('save-err', String(e))
+      }
+    },
+    // ---------- 数据加载 ----------
+    async loadDiscover() {
+      this.status = '加载推荐…'
+      try {
+        const allSheets = await fcSheets(20)
+        const sheets = allSheets.slice(0, 6)
+        for (let i = 0; i < sheets.length; i++) sheets[i].type = 'sheet'
+        this.recSheets = sheets
+        const songs = await fcRecommend(this.recPage, 20)
+        for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
+        this.recSongs = songs
+        this.status = sheets.length + ' 歌单 · ' + songs.length + ' 首'
+        this.log('discover', 'sheets=' + sheets.length + ' songs=' + songs.length)
+      } catch (e) {
+        this.status = '加载失败'
+        this.log('discover-err', String(e))
+      }
+    },
+    async loadRanks() {
+      this.status = '加载榜单…'
+      try {
+        const list = await fcRankList()
+        for (let i = 0; i < list.length; i++) list[i].type = 'rank'
+        this.ranks = list
+        this.status = list.length + ' 个榜单'
+        this.log('ranks', 'n=' + list.length)
+      } catch (e) {
+        this.status = '榜单加载失败'
+        this.log('ranks-err', String(e))
+      }
+    },
+    async loadMySheets() {
+      this.status = '加载我的歌单…'
+      try {
+        const list = await fcMySheets(this.token, this.userId)
+        for (let i = 0; i < list.length; i++) list[i].type = 'sheet'
+        this.mySheets = list
+        this.status = list.length + ' 个歌单'
+        this.log('mysheets', 'n=' + list.length)
+      } catch (e) {
+        this.status = '加载失败'
+        this.log('mysheets-err', String(e))
+      }
+    },
+    async openSheet(it) {
+      this.status = '加载歌曲…'
+      try {
+        const songs = await fcSheetSongs(it.id, 60)
+        for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
+        this.songsFrom = this.page
+        this.songs = songs
+        this.songsTitle = it.name
+        this.curIndex = -1
+        this.listKey++
+        this.page = 'songs'
+        this.status = songs.length + ' 首'
+        this.log('sheet-open', 'n=' + songs.length)
+      } catch (e) {
+        this.status = '加载失败'
+        this.log('sheet-err', String(e))
+      }
+    },
+    async openRank(it) {
+      this.status = '加载歌曲…'
+      try {
+        const songs = await fcRankSongs(it.id, 60)
+        for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
+        this.songsFrom = 'ranks'
+        this.songs = songs
+        this.songsTitle = it.name
+        this.curIndex = -1
+        this.listKey++
+        this.page = 'songs'
+        this.status = songs.length + ' 首'
+        this.log('rank-open', 'n=' + songs.length)
+      } catch (e) {
+        this.status = '加载失败'
+        this.log('rank-err', String(e))
+      }
+    },
+    // ---------- 播放 ----------
+    async playRow(i) {
+      const it = this.songs[i]
+      if (!it) return
+      this.status = '取地址…'
+      let url = null
+      if (it.hash) {
+        const r = await getUrl(it.hash, it.albumId, true)
+        url = (r && r.url) || null
+        this.log('url-direct', url ? 'ok' : 'fail')
+      } else {
+        const info = await fcSongUrl(this.token, this.userId, it.aaId, it.albumId, it.hash)
+        if (info && info.url) {
+          url = info.url
+          if (info.hash) it.hash = info.hash
+        }
+        this.log('url-fc', url ? 'ok' : 'fail')
+      }
+      if (!url) {
+        this.status = '取链失败'
+        return
+      }
+      try {
+        const p = this.ensurePlayer()
+        this.manualStop = false
+        this.curIndex = i
+        this.curName = it.name
+        this.curUrl = url
+        this.sec = 0
+        this.paused = false
+        this.lyricLines = []
+        this.curId = this.startAt(0)
+        this.log('play', i + ' ' + it.name)
+        this.playerOpen = true
+        this.status = '播放中'
+        if (this.showLyric) this.loadLyric(it)
+        if (this.sysPlayer) this.pushSystemMedia()
+      } catch (e) {
+        this.status = '播放失败'
+        this.log('play-err', String(e))
+      }
+    },
+    async loadLyric(it) {
+      if (!it.hash && !it.aaId) {
+        this.log('lyric-skip', 'no hash/aaId ' + it.name)
+        return
+      }
+      try {
+        let lines = []
+        if (it.hash) {
+          lines = await directLyric(it.hash)
+          this.log('lyric-direct', 'n=' + lines.length)
+        } else {
+          lines = await fcLyric('', it.aaId || '', it.name || '')
+          this.log('lyric-fc', 'n=' + lines.length)
+        }
+        this.lyricLines = lines
+      } catch (e) {
+        this.log('lyric-err', String(e))
+      }
+    },
+    toggleSetting(k) {
+      if (k === 'autoStop') {
+        this.autoStop = !this.autoStop
+        $falcon.__autoStop = this.autoStop
+        this.saveSettings()
+        this.status = '退出即停：' + (this.autoStop ? '开' : '关')
+        return
+      }
+      if (k === 'showLyric') {
+        this.showLyric = !this.showLyric
+        this.saveSettings()
+        this.status = '歌词：' + (this.showLyric ? '开' : '关')
+        if (this.showLyric && this.curIndex >= 0) {
+          const it = this.songs[this.curIndex]
+          if (it) this.loadLyric(it)
+        }
+        return
+      }
+      if (k === 'sysPlayer') {
+        if (!this.sysPlayer) {
+          const ok = this.initSystemPlayer()
+          if (!ok) {
+            this.status = '系统播放器不可用'
+            return
+          }
+        }
+        this.sysPlayer = !this.sysPlayer
+        this.status = '系统播放器：' + (this.sysPlayer ? '开' : '关')
+      }
+    },
+    initSystemPlayer() {
+      try {
+        const mod = require('$service_proxy')
+        const Ctor = mod && (mod.default || mod)
+        if (!Ctor) return false
+        this.sysProxy = new Ctor()
+        this.log('sysplayer', 'created')
+        return true
+      } catch (e) {
+        this.log('sysplayer-err', String(e))
+        return false
+      }
+    },
+    pushSystemMedia() {
+      try {
+        if (!this.sysProxy) return
+        if (this.sysProxy.connect) this.sysProxy.connect()
+        this.log('sysplayer', 'push ' + this.curName)
+      } catch (e) {
+        this.log('sysplayer-push-err', String(e))
+      }
+    },
+    startAt(offsetSec) {
+      const p = this.ensurePlayer()
+      try {
+        return p.playOnlineAudio(this.curUrl, String(Math.max(0, Math.round(offsetSec * 1000))))
+      } catch (e) {
+        this.log('startAt-err', String(e))
+        return p.playOnlineAudio(this.curUrl)
+      }
+    },
+    pauseOrResume() {
+      if (!this.player || !this.curUrl) {
+        this.status = '还没播'
+        return
+      }
+      if (!this.paused) {
+        this.resumeSec = this.sec
+        this.manualStop = true
+        try { this.player.quickStop() } catch (e) {}
+        this.paused = true
+        this.status = '已暂停'
+        return
+      }
+      this.paused = false
+      this.manualStop = false
+      this.startAt(this.resumeSec || 0)
+      this.status = '播放中'
+      this.log('resume', 'from=' + (this.resumeSec || 0))
+    },
+    ensurePlayer() {
+      if (this.player) return this.player
+      const { SoundPlayer } = require('soundPlayer')
+      const p = new SoundPlayer()
+      p.mediaPlayerPositionChanged.on((id, ms) => {
+        const s = Math.floor(ms / 1000)
+        if (s === this.sec) return
+        this.sec = s
+      })
+      p.mediaPlayerEndChanged.on(() => {
+        if (this.manualStop) {
+          this.manualStop = false
+          return
+        }
+        this.status = '结束：' + this.curName
+      })
+      this.player = p
+      return p
+    },
+    // ---------- 搜索 ----------
+    openKeyboard() {
+      try {
+        const gm = getGlobalModule()
+        this.inputTaskUuid = gm.startTextEdit(
+          JSON.stringify({
+            text: this.kw || '',
+            placeholder: '搜索歌曲',
+            autofocus: true,
+            maxlength: 30,
+            inputType: 'ZhCNPreferred',
+            enterButtonText: '搜索',
+          })
+        )
+        this.log('ime', 'uuid=' + this.inputTaskUuid)
+      } catch (e) {
+        this.status = '输入法不可用'
+        this.log('ime-err', String(e))
+      }
+    },
+    async doSearch() {
+      const k = (this.kw || '').trim()
+      if (!k) {
+        this.status = '请输入关键词'
+        return
+      }
+      this.status = '搜索中…'
+      try {
+        const list = await search(k, 1, 20)
+        for (let i = 0; i < list.length; i++) list[i].type = 'song'
+        this.songsFrom = 'home'
+        this.songs = list
+        this.songsTitle = '搜索：' + k
+        this.curIndex = -1
+        this.listKey++
+        this.page = 'songs'
+        this.status = list.length + ' 首'
+      } catch (e) {
+        this.status = '搜索失败'
+        this.log('search-err', String(e))
+      }
+    },
+    // ---------- 登录 / VIP ----------
+    cancelLogin() {
+      this.loginState = 'none'
+      if (this.pollTimer) {
+        clearTimeout(this.pollTimer)
+        this.pollTimer = null
+      }
+      this.status = '已取消'
+    },
+    async doLogin() {
+      if (this.token) return
+      if (this.loginState === 'qr') return
+      this.status = '获取二维码…'
+      const r = await fcQrKey()
+      if (!r.key) {
+        this.status = '二维码失败'
+        return
+      }
+      this.loginUrl = r.url
+      this.qrSeq += 1
+      this.loginState = 'qr'
+      this.status = '请扫码'
+      this.log('qr', 'key=' + r.key)
+      this.pollQr(r.key, 0)
+    },
+    async pollQr(key, n) {
+      if (this.loginState !== 'qr') return
+      if (n > 45) {
+        this.loginState = 'none'
+        this.status = '二维码过期'
+        return
+      }
+      const s = await fcQrCheck(key)
+      if (s.status === 4 && s.token) {
+        this.token = s.token
+        this.userId = String(s.userid || '')
+        this.nick = s.nick || ''
+        this.vipLabel = '已登录'
+        this.loginState = 'none'
+        this.status = '登录成功'
+        await this.saveSettings()
+        try {
+          await persistSave($dataDir, { nick: this.nick }, 'pf')
+        } catch (e) {}
+        this.refreshVip()
+        this.loadMySheets()
+        return
+      }
+      if (s.status === 0) {
+        this.loginState = 'none'
+        this.status = '二维码过期'
+        return
+      }
+      if (s.status === 2) this.status = '请手机确认'
+      this.pollTimer = setTimeout(() => this.pollQr(key, n + 1), 2000)
+    },
+    async logout() {
+      this.token = ''
+      this.userId = ''
+      this.nick = ''
+      this.vipOn = false
+      this.vipLabel = '未登录'
+      this.mySheets = []
+      try {
+        await persistSave($dataDir, { autoStop: this.autoStop, showLyric: this.showLyric })
+        await persistSave($dataDir, {}, 'tk')
+      } catch (e) {}
+      this.status = '已退出登录'
+    },
+    async refreshVip() {
+      if (!this.token) return
+      try {
+        const v = await fcVipInfo(this.token, this.userId)
+        this.vipOn = v.isVip
+        this.vipLabel = v.isVip ? 'VIP 至 ' + (v.endTime || '').slice(5, 16) : '普通用户'
+        this.log('vip', JSON.stringify(v))
+      } catch (e) {
+        this.log('vip-err', String(e))
+      }
+    },
+    async doClaim(kind) {
+      if (!this.token) {
+        this.status = '请先登录'
+        return
+      }
+      this.status = kind === 'day' ? '领取中（听歌）…' : '领取中（广告）…'
+      try {
+        const r = await fcClaim(kind, this.token, this.userId)
+        const code = r && (r.error_code !== undefined ? r.error_code : r.status)
+        if (code === 0) {
+          const d = (r && r.data) || {}
+          const hours = d.recharge_hours || d.award_vip_hour || 0
+          this.status = hours ? '领取成功 +' + hours + '小时VIP' : '已领取'
+        } else if (code === 131001) {
+          this.status = '今日已领取，明天再来'
+        } else {
+          this.status = '服务端：' + code
+        }
+        this.log('claim-' + kind, 'code=' + code + ' ' + JSON.stringify(r).slice(0, 140))
+        this.refreshVip()
+      } catch (e) {
+        this.status = '领取失败'
+        this.log('claim-err', String(e))
+      }
+    },
+    async autoTest() {
+      await this.loadDiscover()
+      if (this.recSongs.length) {
+        this.openRec()
+        await this.playRow(0)
+      }
+    },
+    stop() {
+      if (!this.player) {
+        this.status = '还没播'
+        return
+      }
+      this.manualStop = true
+      try { this.player.quickStop() } catch (e) {}
+      try { this.player.stop() } catch (e) {}
+      this.status = '已停止'
+      this.curIndex = -1
+      this.sec = 0
+      this.lyricLines = []
+    },
+    next() {
+      const list = this.songs
+      if (!list.length) return
+      const i = this.curIndex < 0 ? 0 : (this.curIndex + 1) % list.length
+      this.playRow(i)
+    },
+    prev() {
+      const list = this.songs
+      if (!list.length) return
+      const i = this.curIndex <= 0 ? list.length - 1 : this.curIndex - 1
+      this.playRow(i)
+    },
+  },
+}
+</script>
+
+<style lang="less" scoped>
+@import "base.less";
+
+/* 设计令牌（仿 BetterPenNcm）：深灰底 / 面板 / 键底 / 强调红 */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background-color: #0f0f11;
+}
+.shell {
+  display: flex;
+  flex-direction: row;
+  height: 100vh;
+}
+
+/* ---------- 左栏 ---------- */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100vh;
+  padding-top: 3.33vh;
+  padding-bottom: 3.33vh;
+  flex: none;
+}
+.rbtn {
+  width: 20vh;
+  height: 20vh;
+  border-radius: 5vh;
+  background-color: #242424;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.67vh;
+  flex: none;
+}
+.rbtn-on {
+  background-color: #2e3138;
+  border-width: 0.42vh;
+  border-style: solid;
+  border-color: #888890;
+}
+.rbtn-t {
+  font-size: 5.83vh;
+  color: #b9b9c0;
+}
+.rfill {
+  flex: 1;
+}
+
+/* ---------- 内容区 ---------- */
+.main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100vh;
+}
+.topbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 15.83vh;
+  padding-left: 2.5vh;
+  padding-right: 4.17vh;
+  flex: none;
+}
+.t-title {
+  font-size: 8.33vh;
+  color: #66CCFF;
+}
+.t-sub {
+  font-size: 5.42vh;
+  color: #888890;
+  margin-left: 3.33vh;
+}
+.tfill {
+  flex: 1;
+}
+.sbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 11.67vh;
+  background-color: #1a1b1f;
+  border-radius: 5.83vh;
+  padding-left: 5vh;
+}
+.sbox-t {
+  font-size: 5.42vh;
+  color: #b9b9c0;
+}
+.sgo {
+  width: 21.67vh;
+  height: 11.67vh;
+  margin-left: 2.5vh;
+  background-color: #2f6bff;
+  border-radius: 5.83vh;
+  align-items: center;
+  justify-content: center;
+}
+.sgo-t {
+  font-size: 5.42vh;
+  color: #ffffff;
+}
+.t-status {
+  font-size: 5vh;
+  color: #888890;
+  margin-left: 4.17vh;
+}
+
+/* ---------- 首页卡片流 ---------- */
+.home {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  padding-left: 2.5vh;
+}
+.cardrow {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 81.67vh;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 77.5vh;
+  margin-right: 4.17vh;
+  padding: 5.83vh;
+  background-color: #1a1b1f;
+  border-radius: 5vh;
+  flex: none;
+}
+.card-now {
+  justify-content: center;
+  background-color: #232428;
+}
+.c-glyph {
+  font-size: 12.5vh;
+  color: #66CCFF;
+  margin-bottom: auto;
+}
+.c-title {
+  font-size: 8.33vh;
+  color: #ffffff;
+  margin-top: 3.33vh;
+}
+.c-sub {
+  font-size: 5.42vh;
+  color: #888890;
+  margin-top: 0.83vh;
+}
+.cn-label {
+  font-size: 5.42vh;
+  color: #888890;
+}
+.cn-title {
+  font-size: 9.17vh;
+  color: #ffffff;
+  margin-top: 1.67vh;
+}
+.cn-sub {
+  font-size: 5.83vh;
+  color: #b9b9c0;
+  margin-top: 1.67vh;
+}
+.cn-lyric {
+  font-size: 6.67vh;
+  color: #9FDFFF;
+  margin-top: 3.33vh;
+}
+
+/* ---------- 列表 ---------- */
+.list {
+  flex: 1;
+  padding-left: 0.83vh;
+  padding-right: 3.33vh;
+}
+.srow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 20.83vh;
+  padding-left: 3.33vh;
+  border-radius: 4.17vh;
+}
+.srow-on {
+  background-color: #1a1b1f;
+}
+.sidx {
+  width: 14.17vh;
+  font-size: 5.42vh;
+  color: #888890;
+}
+.sidx-on {
+  color: #9FDFFF;
+}
+.sname {
+  font-size: 7.92vh;
+  color: #ffffff;
+}
+.sname-on {
+  color: #9FDFFF;
+}
+.sempty {
+  height: 50vh;
+  align-items: center;
+  justify-content: center;
+}
+.sempty-t {
+  font-size: 5.83vh;
+  color: #888890;
+}
+
+/* ---------- 我的 ---------- */
+.mine {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-left: 0.83vh;
+}
+.minewrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.acct {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 21.67vh;
+  padding-left: 4.17vh;
+  padding-right: 4.17vh;
+  background-color: #1a1b1f;
+  border-radius: 5vh;
+  flex: none;
+}
+.avatar {
+  width: 15vh;
+  height: 15vh;
+  border-radius: 7.5vh;
+  background-color: #2f6bff;
+  align-items: center;
+  justify-content: center;
+}
+.avatar-t {
+  font-size: 7.08vh;
+  color: #ffffff;
+}
+.acct-nick {
+  font-size: 7.08vh;
+  color: #ffffff;
+  margin-left: 4.17vh;
+}
+.acct-vip {
+  font-size: 5vh;
+  color: #888890;
+  margin-left: 4.17vh;
+}
+.abtn {
+  height: 12.5vh;
+  padding-left: 5vh;
+  padding-right: 5vh;
+  margin-left: 2.5vh;
+  background-color: #242424;
+  border-radius: 6.25vh;
+  align-items: center;
+  justify-content: center;
+}
+.abtn-main {
+  background-color: #2f6bff;
+}
+.abtn-t {
+  font-size: 5.42vh;
+  color: #ffffff;
+}
+.mine-h {
+  font-size: 5.42vh;
+  color: #888890;
+  margin-top: 2.5vh;
+  margin-bottom: 0.83vh;
+  padding-left: 2.5vh;
+}
+.mine-list {
+  flex: 1;
+}
+
+/* ---------- 扫码 ---------- */
+.qrwrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 1;
+  padding-left: 16.67vh;
+}
+.qrbig {
+  width: 70.83vh;
+  height: 70.83vh;
+  background-color: #ffffff;
+}
+.qrhint {
+  display: flex;
+  flex-direction: column;
+  margin-left: 10vh;
+}
+.qrhint-t {
+  font-size: 8.33vh;
+  color: #ffffff;
+}
+.qrhint-s {
+  font-size: 5.42vh;
+  color: #888890;
+  margin-top: 1.67vh;
+}
+.qrhint-b {
+  width: 33.33vh;
+  height: 13.33vh;
+  margin-top: 5vh;
+  background-color: #242424;
+  border-radius: 6.67vh;
+  align-items: center;
+  justify-content: center;
+}
+.qrhint-bt {
+  font-size: 5.83vh;
+  color: #b9b9c0;
+}
+
+/* ---------- 设置 ---------- */
+.settings {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  padding-left: 0.83vh;
+  padding-right: 3.33vh;
+  padding-bottom: 2.5vh;
+}
+.scol {
+  display: flex;
+  flex-direction: column;
+  margin-right: 5vh;
+  padding: 3.33vh 5.83vh;
+  background-color: #1a1b1f;
+  border-radius: 5vh;
+}
+.sh {
+  font-size: 5.42vh;
+  color: #888890;
+  margin-bottom: 0.83vh;
+}
+.srow2 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 15.83vh;
+}
+.sw {
+  width: 20vh;
+  height: 10.83vh;
+  margin-left: 5vh;
+  border-radius: 5.42vh;
+  background-color: #2a2a34;
+  align-items: center;
+  justify-content: center;
+}
+.sw-on {
+  background-color: #2f6bff;
+}
+.sw-t {
+  font-size: 5vh;
+  color: #ffffff;
+}
+.sline {
+  font-size: 6.25vh;
+  color: #ffffff;
+  margin-top: 1.67vh;
+}
+.sline2 {
+  font-size: 5vh;
+  color: #888890;
+  margin-top: 1.25vh;
+}
+
+/* ---------- 播放页 ---------- */
+.player {
+  display: flex;
+  flex-direction: row;
+  height: 100vh;
+  background-color: #0f0f11;
+}
+.p-left {
+  display: flex;
+  flex-direction: column;
+  padding-left: 5.83vh;
+  padding-right: 4.17vh;
+  padding-top: 4.17vh;
+}
+.p-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+.p-close {
+  width: 25.83vh;
+  height: 12.5vh;
+  background-color: #242424;
+  border-radius: 6.25vh;
+  align-items: center;
+  justify-content: center;
+}
+.p-close-t {
+  font-size: 5.42vh;
+  color: #b9b9c0;
+}
+.p-time {
+  font-size: 5.83vh;
+  color: #888890;
+  margin-left: 5vh;
+}
+.p-title {
+  font-size: 10.83vh;
+  color: #ffffff;
+  margin-top: 5vh;
+}
+.p-sub {
+  font-size: 5.83vh;
+  color: #888890;
+  margin-top: 1.67vh;
+}
+.p-ctl {
+  display: flex;
+  flex-direction: row;
+  margin-top: 5.83vh;
+}
+.pbtn {
+  width: 36.67vh;
+  height: 16.67vh;
+  margin-right: 3.33vh;
+  background-color: #242424;
+  border-radius: 3.33vh;
+  align-items: center;
+  justify-content: center;
+}
+.pbtn-main {
+  background-color: #2f6bff;
+  width: 45.83vh;
+}
+.pbtn-t {
+  font-size: 6.67vh;
+  color: #ffffff;
+}
+.p-right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  height: 100vh;
+  background-color: #272727;
+  border-top-left-radius: 6.67vh;
+  padding-left: 8.33vh;
+  padding-right: 8.33vh;
+}
+.p-lyric {
+  font-size: 10.83vh;
+  color: #9FDFFF;
+  text-align: center;
+}
+</style>
