@@ -61,14 +61,18 @@ function sign(p) {
   return md5(SALT + sorted + SALT)
 }
 
-function request(url, method = 'GET', extraHeaders = {}) {
+function request(url, method = 'GET', extraHeaders = {}, body) {
   const headers = Object.assign({ 'User-Agent': UA }, extraHeaders)
+  const opts = { url, method, header: headers, timeout: 12000 }
+  if (body !== undefined && body !== null) {
+    if (typeof body === 'string') opts.body = body
+    else opts.data = body
+  }
   return new Promise((resolve) => {
     $falcon.jsapi['http.request'](
-      { url, method, headers, timeout: 12000 },
+      opts,
       (res) => {
         const r = res && res.result
-        if (!r) return resolve(null)
         if (typeof r === 'string') {
           try {
             return resolve(JSON.parse(r))
@@ -89,6 +93,10 @@ function request(url, method = 'GET', extraHeaders = {}) {
     )
   })
 }
+
+
+
+
 
 /** 搜索歌曲 */
 export async function search(keyword, page = 1, size = 20) {
@@ -291,7 +299,7 @@ export async function claimAdVip(token, userId) {
 }
 
 /* ---------------- 云函数（登录 / 领取） ---------------- */
-export const FC_BASE = 'https://YOUR-FC-HOST' // 改成你自建的云函数地址，见 docs/云函数部署.md
+export const FC_BASE = 'https://YOUR-FC-HOST'
 
 const DEV_GUID = md5('lzh-pen')
 const DEV_NAME = 'LZHPEN0001'
@@ -598,6 +606,223 @@ export async function directLyric(hash) {
   const b64 = (d && d.content) || ''
   if (!b64) return []
   return parseLrcText(b64ToText(b64))
+}
+
+
+/* ================ 直连内容接口（不经过云函数） ================ */
+const LITE_SALT2 = 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA'
+const LITE_KEY_SALT = '185672dd44712f60bb1736df5a377e82'
+
+function liteParams(extra) {
+  const p = {
+    dfid: dfid(),
+    mid: mid(),
+    uuid: '-',
+    appid: 3116,
+    clientver: 11440,
+    clienttime: Math.floor(Date.now() / 1000),
+  }
+  if (extra) {
+    const ks = Object.keys(extra)
+    for (let i = 0; i < ks.length; i++) p[ks[i]] = extra[ks[i]]
+  }
+  return p
+}
+
+function liteSign(p, data) {
+  const keys = Object.keys(p).sort()
+  let s = ''
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i]
+    const v = p[k]
+    s += k + '=' + (v !== null && typeof v === 'object' ? JSON.stringify(v) : v)
+  }
+  return md5(LITE_SALT2 + s + (data || '') + LITE_SALT2)
+}
+
+function liteHeaders(ct, clienttime) {
+  const h = {
+    dfid: dfid(),
+    mid: mid(),
+    clienttime: String(clienttime || Math.floor(Date.now() / 1000)),
+    'kg-rc': '1',
+    'kg-thash': '5d816a0',
+    'kg-rec': '1',
+    'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F',
+  }
+  if (ct) h['content-type'] = ct
+  return h
+}
+
+/**
+ * 把对象变成「JSAPI urlencoded 序列化后仍是合法 JSON」的 data：
+ *   { JSON去掉末尾} + ',"_":"' : '"}' }
+ * 序列化后 = {"apiver":2,...,"_":"="}  （合法 JSON，多一个无关键）
+ */
+function pairOf(obj) {
+  const json = JSON.stringify(obj)
+  const key = json.slice(0, -1) + ',"_":"'
+  const val = '"}'
+  const d = {}
+  d[key] = val
+  return { data: d, body: key + '=' + val }
+}
+
+/** 直连：AI 推荐流 */
+export async function directRecommend(page, size) {
+  const pr = pairOf({ apiver: 2, source: 2, pagesize: size || 20, page: page || 1 })
+  const p = liteParams()
+  p.signature = liteSign(p, pr.body)
+  const j = await request('https://gateway.kugou.com/concepts/v1/ai/recommend_song?' + qs(p), 'POST', liteHeaders(null, p.clienttime), pr.data)
+  const d = (j && j.data) || {}
+  const list = d.list || []
+  const out = []
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i] || {}
+    const ai = it.album_info || {}
+    if (!it.album_audio_id) continue
+    out.push({ name: it.songname || it.filename || it.ori_audio_name || '', singer: it.author_name || '', aaId: it.album_audio_id, albumId: ai.album_id || '' })
+  }
+  return out
+}
+
+/** 直连：推荐歌单列表 */
+export async function directSheets(size) {
+  const t = Math.floor(Date.now() / 1000)
+  const data = {
+    appid: 3116,
+    mid: mid(),
+    clientver: 11440,
+    platform: 'android',
+    clienttime: String(t),
+    userid: 0,
+    module_id: 1,
+    page: '1',
+    pagesize: String(size || 20),
+    key: md5('3116' + LITE_SALT2 + '11440' + String(t)),
+    special_recommend: { withtag: 1, withsong: 1, sort: 1, ugc: 1, is_selected: 0, withrecommend: 1, area_code: 1, categoryid: 0 },
+    req_multi: 1,
+    retrun_min: 5,
+    return_special_falg: 1,
+  }
+  const pr = pairOf(data)
+  const p = liteParams()
+  p.signature = liteSign(p, pr.body)
+  const h = liteHeaders(null, t)
+  let j = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    j = await request('http://specialrec.service.kugou.com/v2/special_recommend?' + qs(p), 'POST', h, pr.data)
+    if (j && j.data && j.data.special_list) break
+    await new Promise((r) => setTimeout(r, 400))
+  }
+  const list = (j && j.data && j.data.special_list) || []
+  const out = []
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i] || {}
+    const id = it.global_collection_id || it.specialid
+    if (!id) continue
+    out.push({ id: id, name: it.specialname || it.special_name || '', count: it.songcount || it.total || 0 })
+  }
+  return out
+}
+
+/** 直连：榜单列表 */
+export async function directRankList() {
+  const p = liteParams({ plat: 2, withsong: 1, parentid: 0 })
+  p.signature = liteSign(p, '')
+  const j = await request('https://gateway.kugou.com/ocean/v6/rank/list?' + qs(p), 'GET', liteHeaders(null, p.clienttime))
+  const list = (j && j.data && j.data.info) || []
+  const out = []
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i] || {}
+    if (!it.rankid) continue
+    out.push({ id: it.rankid, name: it.rankname || '' })
+  }
+  return out
+}
+
+/** 直连：榜单歌曲 */
+export async function directRankSongs(rankid, size) {
+  const pr = pairOf({ show_portrait_mv: 1, show_type_total: 1, filter_original_remarks: 1, area_code: 1, pagesize: size || 60, rank_cid: 0, type: 1, page: 1, rank_id: rankid })
+  const p = liteParams()
+  p.signature = liteSign(p, pr.body)
+  const h = liteHeaders(null, p.clienttime)
+  h['kg-tid'] = '369'
+  const j = await request('https://gateway.kugou.com/openapi/kmr/v2/rank/audio?' + qs(p), 'POST', h, pr.data)
+  const list = (j && j.data && j.data.songlist) || []
+  const out = []
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i] || {}
+    if (!it.album_audio_id) continue
+    out.push({ name: it.songname || it.filename || '', singer: it.author_name || '', hash: '', albumId: it.album_id || '', aaId: it.album_audio_id })
+  }
+  return out
+}
+
+/** 直连：歌单歌曲 */
+export async function directSheetSongs(id, size) {
+  const p = liteParams({ area_code: 1, begin_idx: 0, plat: 1, type: 1, mode: 1, personal_switch: 1, extend_fields: 'abtags,hot_cmt,popularization', pagesize: size || 60, global_collection_id: id })
+  p.signature = liteSign(p, '')
+  const j = await request('https://gateway.kugou.com/pubsongs/v2/get_other_list_file_nofilt?' + qs(p), 'GET', liteHeaders(null, p.clienttime))
+  const list = (j && j.data && j.data.songs) || []
+  const out = []
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i] || {}
+    if (!it.hash) continue
+    out.push({ name: it.name || it.filename || '', singer: it.singername || it.singer_name || '', hash: it.hash, albumId: it.album_id || '', aaId: '' })
+  }
+  return out
+}
+
+/** 直连：取播放地址（lite 参数 + trackercdn key） */
+export async function directSongUrl(aaId, albumId, hash, userid) {
+  const h = String(hash || '').toLowerCase()
+  const p = liteParams({
+    album_id: Number(albumId || 0),
+    area_code: 1,
+    hash: h,
+    ssa_flag: 'is_fromtrack',
+    version: 11430,
+    page_id: 967177915,
+    quality: 128,
+    album_audio_id: Number(aaId || 0),
+    behavior: 'play',
+    pid: 411,
+    cmd: 26,
+    pidversion: 3001,
+    IsFreePart: 1,
+    ppage_id: '356753938,823673182,967485191',
+    cdnBackup: 1,
+    module: '',
+    clientver: 11430,
+  })
+  const uid = userid || 0
+  p.key = md5(h + LITE_KEY_SALT + 3116 + mid() + uid)
+  const hd = liteHeaders(null, p.clienttime)
+  hd['x-router'] = 'trackercdn.kugou.com'
+  const j = await request('https://gateway.kugou.com/v5/url?' + qs(p), 'GET', hd)
+  if (!j) return null
+  return { url: (j.url && j.url[0]) || (j.backupUrl && j.backupUrl[0]) || null, hash: j.hash || '' }
+}
+
+/** 直连：我的歌单 */
+export async function directMySheets(token, userid) {
+  const pr = pairOf({ userid: userid, token: token, total_ver: 979, type: 2, page: 1, pagesize: 30 })
+  const p = liteParams({ plat: 1, userid: userid, token: token })
+  p.signature = liteSign(p, pr.body)
+  const h = liteHeaders(null, p.clienttime)
+  const j = await request('http://cloudlist.service.kugou.com/v7/get_all_list?' + qs(p), 'POST', h, pr.data)
+  const d = (j && j.data) || {}
+  const list = d.info || d.list || d.playlists || []
+  const out = []
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i] || {}
+    const id = it.global_collection_id || it.listid || it.specialid
+    const name = it.name || it.listname || it.specialname
+    if (!id || !name) continue
+    out.push({ id: id, name: name, count: it.songcount || it.count || 0 })
+  }
+  return out
 }
 
 /** 播放器：封装 SoundPlayer，暴露进度与结束事件 */

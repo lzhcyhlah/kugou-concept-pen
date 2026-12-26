@@ -167,7 +167,7 @@
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.0.3 · 非官方客户端</text>
+            <text class="sline2">v1.0.5 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
             <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
           </div>
@@ -196,6 +196,13 @@ import {
   directLyric,
   getUrl,
   fcMySheets,
+  directRankList,
+  directRankSongs,
+  directRecommend,
+  directSheets,
+  directSheetSongs,
+  directSongUrl,
+  directMySheets,
 } from '@/utils/kugou.js'
 import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
 
@@ -275,7 +282,7 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.0.3'
+      return 'v1.0.5'
     },
     initial() {
       const n = this.nick || 'M'
@@ -415,11 +422,11 @@ export default {
     async loadDiscover() {
       this.status = '加载推荐…'
       try {
-        const allSheets = await fcSheets(20)
+        const allSheets = await directSheets(6)
         const sheets = allSheets.slice(0, 6)
         for (let i = 0; i < sheets.length; i++) sheets[i].type = 'sheet'
         this.recSheets = sheets
-        const songs = await fcRecommend(this.recPage, 20)
+        const songs = await directRecommend(this.recPage, 20)
         for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
         this.recSongs = songs
         this.status = sheets.length + ' 歌单 · ' + songs.length + ' 首'
@@ -432,7 +439,7 @@ export default {
     async loadRanks() {
       this.status = '加载榜单…'
       try {
-        const list = await fcRankList()
+        const list = await directRankList()
         for (let i = 0; i < list.length; i++) list[i].type = 'rank'
         this.ranks = list
         this.status = list.length + ' 个榜单'
@@ -445,7 +452,7 @@ export default {
     async loadMySheets() {
       this.status = '加载我的歌单…'
       try {
-        const list = await fcMySheets(this.token, this.userId)
+        const list = await directMySheets(this.token, this.userId)
         for (let i = 0; i < list.length; i++) list[i].type = 'sheet'
         this.mySheets = list
         this.status = list.length + ' 个歌单'
@@ -458,7 +465,7 @@ export default {
     async openSheet(it) {
       this.status = '加载歌曲…'
       try {
-        const songs = await fcSheetSongs(it.id, 60)
+        const songs = await directSheetSongs(it.id, 60)
         for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
         this.songsFrom = this.page
         this.songs = songs
@@ -476,7 +483,7 @@ export default {
     async openRank(it) {
       this.status = '加载歌曲…'
       try {
-        const songs = await fcRankSongs(it.id, 60)
+        const songs = await directRankSongs(it.id, 60)
         for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
         this.songsFrom = 'ranks'
         this.songs = songs
@@ -502,7 +509,7 @@ export default {
         url = (r && r.url) || null
         this.log('url-direct', url ? 'ok' : 'fail')
       } else {
-        const info = await fcSongUrl(this.token, this.userId, it.aaId, it.albumId, it.hash)
+        const info = await directSongUrl(it.aaId, it.albumId, it.hash, this.userId)
         if (info && info.url) {
           url = info.url
           if (info.hash) it.hash = info.hash

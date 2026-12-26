@@ -1,5 +1,52 @@
 # 更新日志
 
+## v1.0.5 — 2026-12-26
+
+**全直连**：所有内容接口都改为笔端直连，不再经过云函数（FC 只保留登录 / VIP 领取）。
+
+### 关键发现
+
+- `$falcon.jsapi['http.request']` 的请求头参数名是 **`header`（单数）**，传 `headers` 会被完全忽略
+- `data` 传对象时默认序列化为 `application/x-www-form-urlencoded`；若 `header` 里设了 `content-type: application/json`，
+  则变成带空格的 JSON（`{"a": 1}`），两种都要按其实际字节计算签名
+- 用「key 含 JSON 前缀」的 urlencoded 序列化技巧，可以发出**合法 JSON body**：
+  传 `data = { '{"apiver":2,...,"_":"' : '"}' }` → 序列化后 `{"apiver":2,...,"_":"="}`
+- `x-router`、`kg-tid` 等头依赖的接口改走**目标域名直连**（`specialrec.service.kugou.com`、
+  `cloudlist.service.kugou.com`，http 明文避开三级子域证书问题）
+
+### 直连接口（全部实测）
+
+| 功能 | 接口 | 方法 |
+|---|---|---|
+| 每日推荐 | gateway `/concepts/v1/ai/recommend_song` | POST JSON |
+| 推荐歌单 | `specialrec.service.kugou.com/v2/special_recommend` | POST JSON |
+| 榜单歌曲 | gateway `/openapi/kmr/v2/rank/audio`（带 `kg-tid: 369`） | POST JSON |
+| 我的歌单 | `cloudlist.service.kugou.com/v7/get_all_list` | POST JSON |
+| 榜单列表 / 歌单歌曲 / 取链 / 歌词 / 搜索 | 之前已直连 | GET |
+
+**实测日志**：`DIRECT|sheets special_list ✓`、`DIRECT|ranksongs total:500 ✓`、`DIRECT|rec errcode:0 ✓`、`UI|discover|sheets=6 songs=20 ✓`
+
+### 仍走云函数
+
+仅登录（扫码 key/check）与 VIP 状态/领取——token 必须由云端签发，且调用频率极低。
+
+---
+
+## v1.0.4 — 2026-12-26
+
+部分接口改为笔端直连（不再消耗云函数调用）。
+
+### 改动
+
+- **直连（GET）**：榜单列表 `/ocean/v6/rank/list`、歌单歌曲 `/pubsongs/v2/get_other_list_file_nofilt`、
+  取播放地址 `/v5/url`（lite 参数 + trackercdn key）、歌词（此前已直连）
+- **仍走云函数（POST + JSON body）**：AI 推荐流、推荐歌单列表、榜单歌曲、我的歌单——
+  `$falcon.jsapi['http.request']` 不支持自定义 JSON body（`data` 传对象会被序列化成 urlencoded，
+  接口报 20010 参数错误；GET / query-only 也被拒）
+- 签名：按 KuGouMusicApi 的 android 签名规则（lite 盐 LnT6…）+ 标准请求头（dfid/mid/kg-*）
+
+---
+
 ## v1.0.3 — 2026-12-26
 
 - 主题改为**蓝色**：强调色 `#66CCFF`、浅色 `#9FDFFF`、实心按钮 `#2f6bff`
