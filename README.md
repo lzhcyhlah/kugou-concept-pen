@@ -17,7 +17,7 @@
 | 我的 | 账号信息、VIP 状态、扫码登录、我的歌单 |
 | 设置 | 退出即停 · 显示歌词 · 系统播放器（实验）· 关于 |
 | 播放 | 全屏左右分栏播放页：歌词 26px 滚动显示、上一首/暂停/下一首 |
-| 登录 | 扫码登录（二维码由云端签发），登录态本地持久化 |
+| 登录 | 扫码登录（直连酷狗），登录态本地持久化 |
 | VIP | 「听歌领 VIP / 看广告领 VIP」每日领取（概念版活动） |
 | 搜索 | 调用系统输入法（`global.startTextEdit`） |
 
@@ -35,7 +35,7 @@
 包格式 `.amr`（appid `8001797098718178`，应用名「酷狗概念版」）。
 
 ```bash
-adb push kugou-concept-pen-v1.0.5.amr /tmp/app.amr
+adb push kugou-concept-pen-v1.0.6.amr /tmp/app.amr
 adb shell "miniapp_cli uninstall 8001797098718178"     # 首次安装可省略
 adb shell "miniapp_cli install /tmp/app.amr"
 adb shell "miniapp_cli start 8001797098718178"
@@ -51,7 +51,7 @@ adb shell "miniapp_cli start 8001797098718178"
 
 ```bash
 aiot-cli -q -p                      # 产物 8001797098718178.<x_y_z>.amr → .falcon_/
-python scripts/patch_amr.py 8001797098718178.1_0_5.amr out.amr
+python scripts/patch_amr.py 8001797098718178.1_0_6.amr out.amr
 ```
 
 `scripts/patch_amr.py` 会给 `manifest.json` 注入 `props.addDesktop`（按机型声明桌面可见），
@@ -71,11 +71,10 @@ aiot-cli 自身不生成这个字段，少了它桌面上看不到应用。
  │      complexsearch.kugou.com · krcs.kugou.com · lyrics.kugou.com
  │      trackercdn.kugou.com · gateway.kugou.com · specialrec.service.kugou.com
  │      cloudlist.service.kugou.com
- ├── 登录（扫码 key/check）/ VIP 状态与领取 ── 自建云函数（低频，见 docs/云函数部署.md）
+ ├── 登录（扫码 key/check）/ VIP 状态与领取 ── 也直连酷狗（v1.0.6）
  └── 本地持久化 ── 目录名编码（fs 无写接口的变通方案，见 docs/持久化方案.md）
 
-云函数（阿里云 FC · Node.js · platform=lite 概念版）——仅登录 / VIP
- └── KuGouMusicApi：签发登录 token / CSCC 上报 / VIP 领取
+不需要任何自建服务器 / 云函数：v1.0.6 起源码与 amr 都不含云函数地址。
 ```
 
 - **必须 `platform=lite`**（appid 3116）：用标准版调概念版接口会得到一系列假错误码
@@ -87,7 +86,7 @@ aiot-cli 自身不生成这个字段，少了它桌面上看不到应用。
 
 ```
 src/pages/index/index.vue   唯一页面（首页/歌曲/歌单/榜单/我的/设置/播放页 全在里面）
-src/utils/kugou.js          酷狗接口：全部内容直连 + 登录/VIP 云函数
+src/utils/kugou.js          酷狗接口：全部直连（内容 + 登录 + VIP）
 src/utils/viewport.js       多机型适配：screenSize / vh / contentWidthPx / tier
 src/utils/persist.js        目录名编码持久化（save/load + 命名空间）
 src/utils/md5.js            纯 JS MD5
@@ -98,10 +97,10 @@ scripts/                    打包辅助脚本
 
 ---
 
-## 全直连（v1.0.5）
+## 全直连（v1.0.6）
 
-**全部内容接口已改为笔端直接请求酷狗**，不再经过云函数（首页推荐、歌单、榜单、榜单歌曲、
-我的歌单、取播放地址、歌词、搜索）。FC 只保留登录 / VIP 领取（token 需云端签发，调用极少）。
+**全部接口都已改为笔端直接请求酷狗**，不再经过任何云函数（首页推荐、歌单、榜单、榜单歌曲、
+我的歌单、取播放地址、歌词、搜索、扫码登录、VIP 状态与领取）。
 
 难点在于 `$falcon.jsapi['http.request']` 的几个坑（详见 [`docs/直连实现.md`](docs/直连实现.md)）：
 

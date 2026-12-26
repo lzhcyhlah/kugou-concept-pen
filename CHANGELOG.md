@@ -1,5 +1,41 @@
 # 更新日志
 
+## v1.0.6 — 2026-12-27
+
+**登录 / VIP 领取也改成直连** → 完全不依赖云函数，源码里已删除全部 `fc*` 函数与 `FC_BASE`。
+
+### 直连实现
+
+| 功能 | 接口 | 签名 |
+|---|---|---|
+| 扫码登录取 key | `login-user.kugou.com/v2/qrcode` | **web 签名**（salt NVPh5oo…）appid 1001 |
+| 扫码状态查 token | `login-user.kugou.com/v2/get_userinfo_qrcode` | web 签名，appid 1005 + `dev` |
+| VIP 状态 | `kugouvip.kugou.com/v1/get_union_vip` | lite android 签名 + token/userid |
+| 听歌领 VIP | `/youth/v1/recharge/receive_vip_listen_song` → `/youth/v1/listen_song/upgrade_vip_reward` | lite android |
+| 看广告领 VIP | `/youth/v1/ad/play_report`（JSON body，pair 技巧）→ upgrade | lite android |
+
+- query 参数里带 `token`、`userid`（字符串）；`kugouid` 传 Number
+- 无 hash 时的歌词兜底也改成直连：`lyrics.kugou.com/v1/search` → `/download`（`directLyricByName`）
+- `297002`（已领取过升级奖励）显示服务端原话
+
+### 实测（笔端日志）
+
+```
+UI|vip|{"isVip":true,"vipType":"svip","endTime":"2026-12-28 04:33:41"}
+UI|claim-test|{"error_msg":"已经领取过升级vip奖励","error_code":297002}   ← 直连到达发奖接口
+```
+
+PC 上实测直连领取：`receive_vip_listen_song` error_code 0 → `upgrade_vip_reward` 返回 `recharge_hours:24`；
+`busi_vip` 出现 svip/tvip 活跃（至 2026-12-28 04:33）。
+`ad/play_report` 直连返回 `remain_vip_hour:21, done:1`。
+
+### 删除
+
+- 全部 `fc*` 云函数封装（12 个）、`fcCookie`、`FC_BASE`
+- 扫码登录 / VIP 不再需要任何服务器
+
+---
+
 ## v1.0.5 — 2026-12-26
 
 **全直连**：所有内容接口都改为笔端直连，不再经过云函数（FC 只保留登录 / VIP 领取）。

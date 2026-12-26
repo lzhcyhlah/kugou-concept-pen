@@ -98,6 +98,121 @@ function request(url, method = 'GET', extraHeaders = {}, body) {
 
 
 
+
+const WEB_SALT2 = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
+
+function webSign(p) {
+  const parts = Object.keys(p).map((k) => k + '=' + p[k]).sort()
+  return md5(WEB_SALT2 + parts.join('') + WEB_SALT2)
+}
+
+/** 直连：扫码登录 key（web 签名） */
+export async function directQrKey() {
+  const t = Math.floor(Date.now() / 1000)
+  const p = {
+    dfid: dfid(),
+    mid: mid(),
+    uuid: '-',
+    appid: 1001,
+    clientver: 11440,
+    clienttime: t,
+    type: 1,
+    plat: 4,
+    qrcode_txt: 'https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=1005&',
+    srcappid: 2919,
+  }
+  p.signature = webSign(p)
+  const j = await request('https://login-user.kugou.com/v2/qrcode?' + qs(p), 'GET', liteHeaders(null, t))
+  const key = j && j.data && j.data.qrcode
+  return { key: key || null, url: key ? 'https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=' + key : null }
+}
+
+/** 直连：扫码状态检测（web 签名，status 4 返回 token） */
+export async function directQrCheck(key) {
+  const t = Math.floor(Date.now() / 1000)
+  const p = {
+    dfid: dfid(),
+    mid: mid(),
+    uuid: '-',
+    appid: 1005,
+    clientver: 11440,
+    clienttime: t,
+    plat: 4,
+    srcappid: 2919,
+    qrcode: key,
+    dev: DEV_NAME,
+  }
+  p.signature = webSign(p)
+  const j = await request('https://login-user.kugou.com/v2/get_userinfo_qrcode?' + qs(p), 'GET', liteHeaders(null, t))
+  const d = (j && j.data) || {}
+  return { status: d.status, token: d.token || null, userid: d.userid || null, nick: d.nickname || d.nick || null }
+}
+
+/** 直连：VIP 状态（youth_union_vip） */
+export async function directVipInfo(token, userid) {
+  const p = liteParams({ busi_type: 'concept', opt_product_types: 'dvip,qvip', product_type: 'svip' })
+  p.token = token
+  p.userid = String(userid)
+  p.signature = liteSign(p, '')
+  const j = await request('https://kugouvip.kugou.com/v1/get_union_vip?' + qs(p), 'GET', liteHeaders(null, p.clienttime))
+  const d = (j && j.data) || {}
+  const list = d.busi_vip || []
+  let active = null
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] && list[i].is_vip === 1 && list[i].vip_end_time) {
+      active = list[i]
+      break
+    }
+  }
+  return {
+    isVip: !!active,
+    vipType: active ? active.product_type : '',
+    endTime: active ? active.vip_end_time : '',
+    raw: j,
+  }
+}
+
+/** 直连：领取 VIP（kind='day' 听歌 / 'ad' 看广告） */
+export async function directClaim(kind, token, userid) {
+  const uid = String(userid)
+  if (kind === 'day') {
+    const d = new Date()
+    const pad = (n) => (n < 10 ? '0' + n : '' + n)
+    const day = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+    const p = liteParams({ source_id: 90139, receive_day: day })
+    p.token = token
+    p.userid = uid
+    p.signature = liteSign(p, '')
+    await request(
+      'https://gateway.kugou.com/youth/v1/recharge/receive_vip_listen_song?' + qs(p),
+      'POST',
+      liteHeaders(null, p.clienttime)
+    )
+  } else {
+    const tm = Date.now()
+    const pr = pairOf({ ad_id: 12307537187, play_end: tm, play_start: tm - 30000 })
+    const p = liteParams()
+    p.token = token
+    p.userid = uid
+    p.signature = liteSign(p, pr.body)
+    await request(
+      'https://gateway.kugou.com/youth/v1/ad/play_report?' + qs(p),
+      'POST',
+      liteHeaders(null, p.clienttime),
+      pr.data
+    )
+  }
+  const up = liteParams({ kugouid: Number(uid), ad_type: 1 })
+  up.token = token
+  up.userid = uid
+  up.signature = liteSign(up, '')
+  return await request(
+    'https://gateway.kugou.com/youth/v1/listen_song/upgrade_vip_reward?' + qs(up),
+    'POST',
+    liteHeaders(null, up.clienttime)
+  )
+}
+
 /** 搜索歌曲 */
 export async function search(keyword, page = 1, size = 20) {
   const p = {
@@ -299,24 +414,12 @@ export async function claimAdVip(token, userId) {
 }
 
 /* ---------------- 云函数（登录 / 领取） ---------------- */
-export const FC_BASE = 'https://YOUR-FC-HOST'
 
 const DEV_GUID = md5('lzh-pen')
 const DEV_NAME = 'LZHPEN0001'
 const DEV_MAC = '02:00:00:00:00:00'
 
-function fcCookie(token, userid) {
-  const parts = [
-    'token=' + token,
-    'userid=' + userid,
-    'dfid=' + dfid(),
-    'uuid=' + DEV_GUID,
-    'KUGOU_API_GUID=' + DEV_GUID,
-    'KUGOU_API_MAC=' + DEV_MAC,
-    'KUGOU_API_DEV=' + DEV_NAME,
-  ]
-  return encodeURIComponent(parts.join(';'))
-}
+
 
 function jsonOf(text) {
   try {
@@ -327,215 +430,42 @@ function jsonOf(text) {
 }
 
 /** 云函数：申请登录二维码 key */
-export async function fcQrKey() {
-  const j = await request(FC_BASE + '/login/qr/key')
-  const key = j && j.data && j.data.qrcode
-  return { key: key || null, url: key ? 'https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=' + key : null }
-}
+
 
 /** 云函数：查询扫码状态（status 4 时返回 token） */
-export async function fcQrCheck(key) {
-  const j = await request(FC_BASE + '/login/qr/check?key=' + encodeURIComponent(key))
-  const d = (j && j.data) || {}
-  return { status: d.status, token: d.token || null, userid: d.userid || null, nick: d.nickname || null }
-}
+
 
 /** 云函数：会员信息 */
-export async function fcVipInfo(token, userid) {
-  const j = await request(FC_BASE + '/youth/union/vip?cookie=' + fcCookie(token, userid))
-  const d = (j && j.data) || {}
-  const list = d.busi_vip || []
-  let active = null
-  for (let i = 0; i < list.length; i++) {
-    if (list[i] && list[i].is_vip === 1 && list[i].vip_end_time) {
-      active = list[i]
-      break
-    }
-  }
-  return {
-    isVip: !!active,
-    vipType: active ? active.product_type : '',
-    endTime: active ? active.vip_end_time : '',
-  }
-}
+
 
 /** 云函数：领取（kind='day' 听歌 / 'ad' 看广告） */
-export async function fcClaim(kind, token, userid) {
-  const ck = fcCookie(token, userid)
-  let reportUrl
-  if (kind === 'day') {
-    const d = new Date()
-    const p = (n) => (n < 10 ? '0' + n : '' + n)
-    const day = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
-    reportUrl = FC_BASE + '/youth/day/vip?receive_day=' + day + '&cookie=' + ck
-  } else {
-    reportUrl = FC_BASE + '/youth/vip?cookie=' + ck
-  }
-  // 第一步：上报（记账）
-  const rep = await request(reportUrl)
-  // 第二步：升级发放（真正到账）
-  const up = await request(FC_BASE + '/youth/day/vip/upgrade?cookie=' + ck)
-  return up || rep
-}
+
 
 
 /** 云函数：AI 推荐流（概念版「免费听」） */
-export async function fcRecommend(page, size) {
-  const j = await request(FC_BASE + '/ai/recommend/song?page=' + (page || 1) + '&pagesize=' + (size || 20))
-  const d = (j && j.data) || {}
-  const list = d.list || []
-  const out = []
-  for (let i = 0; i < list.length; i++) {
-    const it = list[i] || {}
-    const ai = it.album_info || {}
-    if (!it.album_audio_id) continue
-    out.push({
-      name: it.songname || it.filename || it.ori_audio_name || '',
-      singer: it.author_name || '',
-      aaId: it.album_audio_id,
-      albumId: ai.album_id || '',
-    })
-  }
-  return out
-}
+
 
 /** 云函数：取播放地址（hash 与 album_audio_id 二选一即可） */
-export async function fcSongUrl(token, userid, aaId, albumId, hash) {
-  let q =
-    FC_BASE +
-    '/song/url?album_audio_id=' + encodeURIComponent(aaId || 0) +
-    '&album_id=' + encodeURIComponent(albumId || 0)
-  if (hash) q += '&hash=' + encodeURIComponent(hash)
-  q += '&cookie=' + fcCookie(token || '', userid || '')
-  const j = await request(q)
-  if (!j) return null
-  const url = (j.url && j.url[0]) || (j.backupUrl && j.backupUrl[0]) || null
-  return { url: url, hash: j.hash || '' }
-}
+
 
 /** 云函数：推荐歌单列表 */
-export async function fcSheets(size) {
-  const j = await request(FC_BASE + '/top/playlist?page=1&pagesize=' + (size || 20))
-  const d = (j && j.data) || {}
-  const list = d.special_list || []
-  const out = []
-  for (let i = 0; i < list.length; i++) {
-    const it = list[i] || {}
-    const id = it.global_collection_id || it.specialid
-    if (!id) continue
-    out.push({
-      id: id,
-      name: it.specialname || it.special_name || '',
-      count: it.songcount || it.total || 0,
-    })
-  }
-  return out
-}
+
 
 /** 云函数：歌单内歌曲 */
-export async function fcSheetSongs(id, size) {
-  const j = await request(FC_BASE + '/playlist/track/all?id=' + encodeURIComponent(id) + '&pagesize=' + (size || 60))
-  const d = (j && j.data) || {}
-  const list = d.songs || []
-  const out = []
-  for (let i = 0; i < list.length; i++) {
-    const it = list[i] || {}
-    if (!it.hash) continue
-    out.push({
-      name: it.name || it.filename || '',
-      singer: it.singername || it.singer_name || '',
-      hash: it.hash,
-      albumId: it.album_id || '',
-      aaId: '',
-    })
-  }
-  return out
-}
+
 
 /** 云函数：榜单列表 */
-export async function fcRankList() {
-  const j = await request(FC_BASE + '/rank/list')
-  const d = (j && j.data) || {}
-  const list = d.info || []
-  const out = []
-  for (let i = 0; i < list.length; i++) {
-    const it = list[i] || {}
-    if (!it.rankid) continue
-    out.push({ id: it.rankid, name: it.rankname || '' })
-  }
-  return out
-}
+
 
 /** 云函数：榜单歌曲 */
-export async function fcRankSongs(rankid, size) {
-  const j = await request(FC_BASE + '/rank/audio?rankid=' + encodeURIComponent(rankid) + '&pagesize=' + (size || 60))
-  const d = (j && j.data) || {}
-  const list = d.songlist || []
-  const out = []
-  for (let i = 0; i < list.length; i++) {
-    const it = list[i] || {}
-    if (!it.album_audio_id) continue
-    out.push({
-      name: it.songname || it.filename || '',
-      singer: it.author_name || '',
-      hash: '',
-      albumId: it.album_id || '',
-      aaId: it.album_audio_id,
-    })
-  }
-  return out
-}
+
 
 
 /** 云函数：歌词（先搜后下，返回 [{t, text}]） */
-export async function fcLyric(hash, aaId, name) {
-  let q = FC_BASE + '/search/lyric?'
-  if (hash) q += 'hash=' + encodeURIComponent(hash) + '&'
-  else if (name) q += 'keywords=' + encodeURIComponent(name) + '&'
-  const s = await request(q)
-  const c = (s && s.candidates && s.candidates[0]) || null
-  if (!c || !c.id) return []
-  const l = await request(FC_BASE + '/lyric?id=' + c.id + '&accesskey=' + encodeURIComponent(c.accesskey || '') + '&fmt=lrc&decode=true')
-  const txt = (l && (l.decodeContent || l.lyric)) || ''
-  if (!txt) return []
-  const lines = []
-  const arr = String(txt).split('\n')
-  for (let i = 0; i < arr.length; i++) {
-    const raw = arr[i].replace(/^\ufeff/, '').trim()
-    if (!raw) continue
-    // [mm:ss.xx] 或 [mm:ss:xx]
-    let m = raw.match(/^\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\](.*)$/)
-    if (m) {
-      const t = Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number('0.' + m[3]) : 0)
-      const text = (m[4] || '').trim()
-      if (text) lines.push({ t: t, text: text })
-      continue
-    }
-    // [毫秒,时长] 形式（KRC 纯数字）
-    m = raw.match(/^\[(\d+),(\d+)\](.*)$/)
-    if (m) {
-      const text = (m[3] || '').trim()
-      if (text) lines.push({ t: Number(m[1]) / 1000, text: text })
-    }
-  }
-  return lines
-}
+
 
 /** 云函数：我的歌单 */
-export async function fcMySheets(token, userid) {
-  const j = await request(FC_BASE + '/user/playlist?cookie=' + fcCookie(token, userid))
-  const d = (j && j.data) || {}
-  const list = d.info || d.list || d.playlists || []
-  const out = []
-  for (let i = 0; i < list.length; i++) {
-    const it = list[i] || {}
-    const id = it.global_collection_id || it.listid || it.specialid
-    const name = it.name || it.listname || it.specialname
-    if (!id || !name) continue
-    out.push({ id: id, name: name, count: it.songcount || it.count || 0 })
-  }
-  return out
-}
+
 
 
 /* ---------------- 直连歌词（不经过云函数） ---------------- */
@@ -608,6 +538,19 @@ export async function directLyric(hash) {
   return parseLrcText(b64ToText(b64))
 }
 
+
+/** 直连：按歌名搜歌词（无 hash 时的兜底） */
+export async function directLyricByName(kw) {
+  if (!kw) return []
+  const p = { album_audio_id: 0, appid: 1005, clientver: 20489, duration: 0, hash: '', keyword: kw, lrctxt: 1, man: 'no' }
+  const s1 = await request('https://lyrics.kugou.com/v1/search?' + qs(p))
+  const c = (s1 && s1.candidates && s1.candidates[0]) || null
+  if (!c || !c.id) return []
+  const d = await request('https://lyrics.kugou.com/download?ver=1&client=pc&id=' + c.id + '&accesskey=' + encodeURIComponent(c.accesskey || '') + '&fmt=lrc&charset=utf8')
+  const b64 = (d && d.content) || ''
+  if (!b64) return []
+  return parseLrcText(b64ToText(b64))
+}
 
 /* ================ 直连内容接口（不经过云函数） ================ */
 const LITE_SALT2 = 'LnT6xpN3khm36zse0QzvmgTZ3waWdRSA'

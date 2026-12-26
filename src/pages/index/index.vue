@@ -167,7 +167,7 @@
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.0.5 · 非官方客户端</text>
+            <text class="sline2">v1.0.6 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
             <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
           </div>
@@ -182,20 +182,13 @@ import globalModule from 'global'
 import { save as persistSave, load as persistLoad } from '@/utils/persist.js'
 import {
   search,
-  fcQrKey,
-  fcQrCheck,
-  fcVipInfo,
-  fcClaim,
-  fcRecommend,
-  fcSheets,
-  fcSheetSongs,
-  fcRankList,
-  fcRankSongs,
-  fcSongUrl,
-  fcLyric,
+  directQrKey,
+  directQrCheck,
+  directVipInfo,
+  directClaim,
   directLyric,
+  directLyricByName,
   getUrl,
-  fcMySheets,
   directRankList,
   directRankSongs,
   directRecommend,
@@ -282,7 +275,7 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.0.5'
+      return 'v1.0.6'
     },
     initial() {
       const n = this.nick || 'M'
@@ -551,7 +544,7 @@ export default {
           lines = await directLyric(it.hash)
           this.log('lyric-direct', 'n=' + lines.length)
         } else {
-          lines = await fcLyric('', it.aaId || '', it.name || '')
+          lines = await directLyricByName(it.name || '')
           this.log('lyric-fc', 'n=' + lines.length)
         }
         this.lyricLines = lines
@@ -713,7 +706,7 @@ export default {
       if (this.token) return
       if (this.loginState === 'qr') return
       this.status = '获取二维码…'
-      const r = await fcQrKey()
+      const r = await directQrKey()
       if (!r.key) {
         this.status = '二维码失败'
         return
@@ -732,7 +725,7 @@ export default {
         this.status = '二维码过期'
         return
       }
-      const s = await fcQrCheck(key)
+      const s = await directQrCheck(key)
       if (s.status === 4 && s.token) {
         this.token = s.token
         this.userId = String(s.userid || '')
@@ -772,7 +765,7 @@ export default {
     async refreshVip() {
       if (!this.token) return
       try {
-        const v = await fcVipInfo(this.token, this.userId)
+        const v = await directVipInfo(this.token, this.userId)
         this.vipOn = v.isVip
         this.vipLabel = v.isVip ? 'VIP 至 ' + (v.endTime || '').slice(5, 16) : '普通用户'
         this.log('vip', JSON.stringify(v))
@@ -787,7 +780,7 @@ export default {
       }
       this.status = kind === 'day' ? '领取中（听歌）…' : '领取中（广告）…'
       try {
-        const r = await fcClaim(kind, this.token, this.userId)
+        const r = await directClaim(kind, this.token, this.userId)
         const code = r && (r.error_code !== undefined ? r.error_code : r.status)
         if (code === 0) {
           const d = (r && r.data) || {}
@@ -795,6 +788,8 @@ export default {
           this.status = hours ? '领取成功 +' + hours + '小时VIP' : '已领取'
         } else if (code === 131001) {
           this.status = '今日已领取，明天再来'
+        } else if (code === 297002) {
+          this.status = (r && r.error_msg) || '今日已领取过奖励'
         } else {
           this.status = '服务端：' + code
         }
