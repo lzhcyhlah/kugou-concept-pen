@@ -1,5 +1,44 @@
 # 更新日志
 
+## v1.0.7 — 2026-12-27
+
+播放优化（参考 BetterPenNcm / NetEaseMusic 的 `soundPlayerEngine` 与 PenMusic 的 player 逻辑）。
+
+### 核心：改用 `SoundPlayer.playFile(url, positionMs, rate, interruptPowerOff, reportPosition)`
+
+- 第 5 参 `reportPosition` 必须 true 才会派发 position / duration 事件（之前用 playOnlineAudio 收不到 duration）
+- 在线直链同样支持起始位置与倍速（播放器重连发 Range 续播）
+- 媒体事件 callback 是 (uuid, ms)，必须按 playFile 返回的 uuid 过滤（SoundPlayer 是全系统单例，事件全广播）
+- stop/quickStop 后的 EndChanged 在 2.5s 内视为回声忽略（不算"播完"）
+
+### 新能力
+
+- **真正的位置续播**：暂停记住位置，「继续」从该位置重新 playFile（之前会从头开始）
+- **「-15s / +15s」定位**：quickStop + playFile(positionMs) 重新打开
+- **倍速按钮**：1x → 1.25x → 1.5x → 2x → 0.75x 循环（重新 playFile 生效）
+- **播放页显示 当前 / 总时长 + 进度条**（progressPct）
+- **播放结束自动下一首**（列表播完停）
+
+### 修复
+
+- `directSongUrl` 缺 `signature` → 返回 err signature 20006（FC 的请求实测是带 signature 的）
+- 已登录时 `key` 里用了 userid 但 params 没带 token/userid → 服务端按 0 算 key 不匹配；现在 token/userid 进 params
+- `IsFreePart` 改回 0 与 FC 一致
+
+### 实测（笔端日志）
+
+```
+UI|start|pos=0 rate=1 id=ea3b3e00
+UI|t5|sec=5 dur=247 state=播放中
+UI|t6|before-seek sec=6 → start pos=21000 → t9 sec=23 dur=247
+UI|start|pos=24000 rate=1.25 → t14 sec=28 dur=247 rate=1.25
+UI|t15 pause sec=29 → paused? true
+UI|start|pos=29000 rate=1.25 → resume sec=33 dur=247 status=播放中
+```
+进度/时长事件、seek、倍速、暂停续播全部在笔上验证通过。
+
+---
+
 ## v1.0.6 — 2026-12-27
 
 **登录 / VIP 领取也改成直连** → 完全不依赖云函数，源码里已删除全部 `fc*` 函数与 `FC_BASE`。

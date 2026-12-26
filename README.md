@@ -35,7 +35,7 @@
 包格式 `.amr`（appid `8001797098718178`，应用名「酷狗概念版」）。
 
 ```bash
-adb push kugou-concept-pen-v1.0.6.amr /tmp/app.amr
+adb push kugou-concept-pen-v1.0.7.amr /tmp/app.amr
 adb shell "miniapp_cli uninstall 8001797098718178"     # 首次安装可省略
 adb shell "miniapp_cli install /tmp/app.amr"
 adb shell "miniapp_cli start 8001797098718178"
@@ -51,7 +51,7 @@ adb shell "miniapp_cli start 8001797098718178"
 
 ```bash
 aiot-cli -q -p                      # 产物 8001797098718178.<x_y_z>.amr → .falcon_/
-python scripts/patch_amr.py 8001797098718178.1_0_6.amr out.amr
+python scripts/patch_amr.py 8001797098718178.1_0_7.amr out.amr
 ```
 
 `scripts/patch_amr.py` 会给 `manifest.json` 注入 `props.addDesktop`（按机型声明桌面可见），
@@ -109,6 +109,26 @@ scripts/                    打包辅助脚本
   `content-type: application/json`，则变成**带空格**的 JSON
 - urlencoded 序列化时，把「JSON 去掉末位 `}` 再加上 `,"_":"`」当作 key，
   即可让序列化结果成为合法 JSON body
+
+---
+
+## 播放能力（v1.0.7）
+
+参考 BetterPenNcm / NetEaseMusic 的 `soundPlayerEngine` 与 PenMusic 的 player，改用：
+
+```js
+sp.playFile(url, positionMs, rate, interruptPowerOff, reportPosition)  // → task uuid
+```
+
+- **第 5 参 reportPosition 必须为 true**，否则没有 position / duration 事件
+- 在线直链也支持 `positionMs` 起始位置与 `rate` 倍速（重连发 Range）
+- 媒体事件是全系统广播的（SoundPlayer 单例），必须按 uuid 过滤；stop 后 2.5s 内的
+  EndChanged 当回声忽略
+- 没有真正的 pause：暂停 = quickStop + 记住位置；「继续」= playFile(url, positionMs)
+- seek = quickStop + playFile(url, positionMs)；倍速 = 重新 playFile 带 rate
+
+页面新增：**-15s / +15s 定位**、**倍速按钮**（1→1.25→1.5→2→0.75）、
+**当前 / 总时长 + 进度条**、**播完自动下一首**。详见 [`docs/播放优化.md`](docs/播放优化.md)。
 
 ---
 

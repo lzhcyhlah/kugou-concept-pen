@@ -5,14 +5,19 @@
       <div class="p-left" :style="{ width: layout.pLeft + 'px' }">
         <div class="p-top">
           <div class="p-close" @click="playerOpen = false"><text class="p-close-t">收起</text></div>
-          <text class="p-time">{{ fmtTime(sec) }}</text>
+          <text class="p-time">{{ fmtTime(sec) }} / {{ fmtTime(duration) }}</text>
+          <div class="tfill"></div>
+          <div class="p-chip" @click="cycleRate"><text class="p-chip-t">{{ rate }}x</text></div>
         </div>
         <text class="p-title">{{ curName || '未在播放' }}</text>
         <text class="p-sub">{{ paused ? '已暂停' : '正在播放' }}</text>
+        <div class="pbar"><div class="pbar-fill" :style="{ width: progressPct + '%' }"></div></div>
         <div class="p-ctl">
+          <div class="pbtn" @click="seekBy(-15)"><text class="pbtn-t">-15s</text></div>
           <div class="pbtn" @click="prev"><text class="pbtn-t">上一首</text></div>
           <div class="pbtn pbtn-main" @click="pauseOrResume"><text class="pbtn-t">{{ paused ? '继续' : '暂停' }}</text></div>
           <div class="pbtn" @click="next"><text class="pbtn-t">下一首</text></div>
+          <div class="pbtn" @click="seekBy(15)"><text class="pbtn-t">+15s</text></div>
         </div>
       </div>
       <div class="p-right">
@@ -167,7 +172,7 @@
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.0.6 · 非官方客户端</text>
+            <text class="sline2">v1.0.7 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
             <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
           </div>
@@ -226,6 +231,8 @@ export default {
       curName: '',
       curUrl: '',
       sec: 0,
+      duration: 0,
+      rate: 1,
       paused: false,
       playerOpen: false,
       listKey: 0,
@@ -275,7 +282,7 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.0.6'
+      return 'v1.0.7'
     },
     initial() {
       const n = this.nick || 'M'
@@ -297,6 +304,11 @@ export default {
         else break
       }
       return text
+    },
+    progressPct() {
+      if (!this.duration || this.duration <= 0) return 0
+      const v = (this.sec / this.duration) * 100
+      return v < 0 ? 0 : v > 100 ? 100 : v
     },
   },
   mounted() {
@@ -502,7 +514,7 @@ export default {
         url = (r && r.url) || null
         this.log('url-direct', url ? 'ok' : 'fail')
       } else {
-        const info = await directSongUrl(it.aaId, it.albumId, it.hash, this.userId)
+        const info = await directSongUrl(it.aaId, it.albumId, it.hash, this.userId, this.token)
         if (info && info.url) {
           url = info.url
           if (info.hash) it.hash = info.hash
@@ -520,9 +532,12 @@ export default {
         this.curName = it.name
         this.curUrl = url
         this.sec = 0
+        this.duration = 0
         this.paused = false
         this.lyricLines = []
-        this.curId = this.startAt(0)
+        this.stopAt = Date.now()
+        this.curId = ''
+        await this.startAt(0)
         this.log('play', i + ' ' + it.name)
         this.playerOpen = true
         this.status = '播放中'
@@ -604,13 +619,20 @@ export default {
         this.log('sysplayer-push-err', String(e))
       }
     },
-    startAt(offsetSec) {
+    async startAt(offsetSec) {
       const p = this.ensurePlayer()
+      const ms = Math.max(0, Math.round((Number(offsetSec) || 0) * 1000))
       try {
-        return p.playOnlineAudio(this.curUrl, String(Math.max(0, Math.round(offsetSec * 1000))))
+        // playFile(url, positionMs, rate, interruptPowerOff, reportPosition)
+        // 第 5 参必须 true，才会派发 position / duration 事件；url 直链可流式定位
+        let r = p.playFile(this.curUrl, ms, this.rate || 1, true, true)
+        if (r && typeof r.then === 'function') r = await r
+        this.curId = String(r || '')
+        this.log('start', 'pos=' + ms + ' rate=' + this.rate + ' id=' + this.curId.slice(0, 8))
+        return this.curId
       } catch (e) {
         this.log('startAt-err', String(e))
-        return p.playOnlineAudio(this.curUrl)
+        return ''
       }
     },
     pauseOrResume() {
@@ -621,6 +643,7 @@ export default {
       if (!this.paused) {
         this.resumeSec = this.sec
         this.manualStop = true
+        this.stopAt = Date.now()
         try { this.player.quickStop() } catch (e) {}
         this.paused = true
         this.status = '已暂停'
@@ -632,21 +655,70 @@ export default {
       this.status = '播放中'
       this.log('resume', 'from=' + (this.resumeSec || 0))
     },
+    seekBy(deltaSec) {
+      if (!this.player || !this.curUrl) return
+      const max = this.duration ? Math.max(0, this.duration - 1) : 1e9
+      const to = Math.max(0, Math.min(max, this.sec + deltaSec))
+      if (this.paused) {
+        this.sec = to
+        this.resumeSec = to
+        this.status = '已定位 ' + this.fmtTime(to)
+        return
+      }
+      this.stopAt = Date.now()
+      try { this.player.quickStop() } catch (e) {}
+      this.sec = to
+      this.startAt(to)
+      this.status = '已定位 ' + this.fmtTime(to)
+      this.log('seek', to + 's')
+    },
+    cycleRate() {
+      const rates = [1, 1.25, 1.5, 2, 0.75]
+      let i = rates.indexOf(this.rate)
+      if (i < 0) i = 0
+      this.rate = rates[(i + 1) % rates.length]
+      this.status = '倍速 ' + this.rate + 'x'
+      if (this.curUrl && this.player && !this.paused) {
+        this.stopAt = Date.now()
+        try { this.player.quickStop() } catch (e) {}
+        this.startAt(this.sec)
+      }
+      this.log('rate', this.rate)
+    },
+    autoNext() {
+      if (this.curIndex < 0) return
+      if (this.curIndex + 1 < this.songs.length) {
+        this.playRow(this.curIndex + 1)
+      } else {
+        this.status = '已播完列表'
+        this.paused = true
+      }
+    },
     ensurePlayer() {
       if (this.player) return this.player
       const { SoundPlayer } = require('soundPlayer')
       const p = new SoundPlayer()
       p.mediaPlayerPositionChanged.on((id, ms) => {
-        const s = Math.floor(ms / 1000)
+        if (id && this.curId && String(id) !== String(this.curId)) return
+        const v = Number(ms)
+        if (!isFinite(v) || v < 0) return
+        const s = Math.floor(v / 1000)
         if (s === this.sec) return
         this.sec = s
       })
-      p.mediaPlayerEndChanged.on(() => {
-        if (this.manualStop) {
-          this.manualStop = false
-          return
-        }
-        this.status = '结束：' + this.curName
+      p.mediaPlayerDurationChanged.on((id, ms) => {
+        if (id && this.curId && String(id) !== String(this.curId)) return
+        const v = Math.round(Number(ms) || 0)
+        if (!(v > 0)) return
+        this.duration = Math.floor(v / 1000)
+      })
+      p.mediaPlayerEndChanged.on((id) => {
+        // quickStop/stop 的回声（约 2.5s 内）不算播完
+        if (this.stopAt && Date.now() - this.stopAt < 2500) return
+        if (id && this.curId && String(id) !== String(this.curId)) return
+        if (this.manualStop) return
+        this.status = '播放结束：' + this.curName
+        this.autoNext()
       })
       this.player = p
       return p
@@ -813,6 +885,7 @@ export default {
         return
       }
       this.manualStop = true
+      this.stopAt = Date.now()
       try { this.player.quickStop() } catch (e) {}
       try { this.player.stop() } catch (e) {}
       this.status = '已停止'
@@ -1272,9 +1345,9 @@ export default {
   margin-top: 5.83vh;
 }
 .pbtn {
-  width: 36.67vh;
+  width: 30vh;
   height: 16.67vh;
-  margin-right: 3.33vh;
+  margin-right: 2.5vh;
   background-color: #242424;
   border-radius: 3.33vh;
   align-items: center;
@@ -1282,7 +1355,34 @@ export default {
 }
 .pbtn-main {
   background-color: #2f6bff;
-  width: 45.83vh;
+  width: 38.33vh;
+}
+.p-chip {
+  height: 12.5vh;
+  padding-left: 3.33vh;
+  padding-right: 3.33vh;
+  background-color: #242424;
+  border-radius: 6.25vh;
+  align-items: center;
+  justify-content: center;
+}
+.p-chip-t {
+  font-size: 5.42vh;
+  color: #66CCFF;
+}
+.pbar {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 1.67vh;
+  margin-top: 3.33vh;
+  background-color: #2e3138;
+  border-radius: 0.83vh;
+}
+.pbar-fill {
+  height: 1.67vh;
+  background-color: #66CCFF;
+  border-radius: 0.83vh;
 }
 .pbtn-t {
   font-size: 6.67vh;

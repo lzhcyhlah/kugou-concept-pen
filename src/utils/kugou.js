@@ -718,7 +718,7 @@ export async function directSheetSongs(id, size) {
 }
 
 /** 直连：取播放地址（lite 参数 + trackercdn key） */
-export async function directSongUrl(aaId, albumId, hash, userid) {
+export async function directSongUrl(aaId, albumId, hash, userid, token) {
   const h = String(hash || '').toLowerCase()
   const p = liteParams({
     album_id: Number(albumId || 0),
@@ -733,14 +733,19 @@ export async function directSongUrl(aaId, albumId, hash, userid) {
     pid: 411,
     cmd: 26,
     pidversion: 3001,
-    IsFreePart: 1,
+    IsFreePart: 0,
     ppage_id: '356753938,823673182,967485191',
     cdnBackup: 1,
     module: '',
     clientver: 11430,
   })
   const uid = userid || 0
+  if (token) {
+    p.token = token
+    p.userid = String(uid)
+  }
   p.key = md5(h + LITE_KEY_SALT + 3116 + mid() + uid)
+  p.signature = liteSign(p, '')
   const hd = liteHeaders(null, p.clienttime)
   hd['x-router'] = 'trackercdn.kugou.com'
   const j = await request('https://gateway.kugou.com/v5/url?' + qs(p), 'GET', hd)
