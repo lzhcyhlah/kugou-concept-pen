@@ -188,11 +188,16 @@
               <text class="sname">系统播放器</text>
               <div :class="sysPlayer ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ sysPlayer ? '开' : '关' }}</text></div>
             </div>
+            <div class="srow2" @click="cycleDownloadDir">
+              <text class="sname">下载目录</text>
+              <div class="tfill"></div>
+              <text class="sval">{{ dlDirLabel }}</text>
+            </div>
           </div>
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.1.0 · 非官方客户端</text>
+            <text class="sline2">v1.1.1 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
             <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
           </div>
@@ -259,6 +264,7 @@ export default {
       rate: 1,
       paused: false,
       showQueue: false,
+      downloadDir: '',
       downloaded: {},
       dlFiles: {},
       dlBusyKey: '',
@@ -310,7 +316,7 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.1.0'
+      return 'v1.1.1'
     },
     initial() {
       const n = this.nick || 'M'
@@ -377,6 +383,13 @@ export default {
       if (this.dlBusyKey === k) return '下载中'
       if (this.downloaded && this.downloaded[k]) return '已下载'
       return '下载'
+    },
+    dlDir() {
+      return this.downloadDir || ($dataDir + '/dl')
+    },
+    dlDirLabel() {
+      if (!this.downloadDir) return '默认'
+      return this.downloadDir.replace('/userdisk/', '')
     },
   },
   mounted() {
@@ -465,6 +478,7 @@ export default {
       if (obj) {
         if (typeof obj.autoStop === 'boolean') this.autoStop = obj.autoStop
         if (typeof obj.showLyric === 'boolean') this.showLyric = obj.showLyric
+        if (typeof obj.downloadDir === 'string') this.downloadDir = obj.downloadDir
       }
       try {
         const tk = await persistLoad($dataDir, 'tk')
@@ -484,7 +498,7 @@ export default {
     },
     async saveSettings() {
       try {
-        const ok = await persistSave($dataDir, { autoStop: this.autoStop, showLyric: this.showLyric })
+        const ok = await persistSave($dataDir, { autoStop: this.autoStop, showLyric: this.showLyric, downloadDir: this.downloadDir })
         if (this.token) await persistSave($dataDir, { token: this.token, userid: this.userId }, 'tk')
         $falcon.__token = this.token
         this.log('save', ok ? 'ok' : 'fail')
@@ -777,6 +791,16 @@ export default {
       this.status = '已定位 ' + this.fmtTime(t)
       this.log('lyric-seek', t + 's')
     },
+    cycleDownloadDir() {
+      const opts = ['', '/userdisk/Download']
+      let i = opts.indexOf(this.downloadDir || '')
+      if (i < 0) i = 0
+      this.downloadDir = opts[(i + 1) % opts.length]
+      this.saveSettings()
+      this.loadDownloaded()
+      this.status = '下载目录：' + this.dlDirLabel
+      this.log('dldir', this.dlDir)
+    },
     toggleDownload() {
       const it = this.songs[this.curIndex]
       if (!it) {
@@ -799,7 +823,7 @@ export default {
       this.dlBusyKey = key
       this.status = '下载中…'
       try {
-        const dir = $dataDir + '/dl'
+        const dir = this.dlDir
         try { await fs.mkdir(dir) } catch (e) {}
         // 实测：savePath 以 .mp3 结尾时（如 dl/<key>.mp3）会被当作文件基名 → 建同名目录并把音频下载到里面
         const songDir = dir + '/' + key + '.mp3'
@@ -844,7 +868,7 @@ export default {
     },
     async loadDownloaded() {
       try {
-        const dir = $dataDir + '/dl'
+        const dir = this.dlDir
         const names = await fs.readdir(dir)
         const list = (names || []).map((n) => (typeof n === 'string' ? n : n && n.name)).filter(Boolean)
         const m = {}
@@ -1292,6 +1316,10 @@ export default {
 .sname {
   font-size: 7.92vh;
   color: #ffffff;
+}
+.sval {
+  font-size: 5vh;
+  color: #66CCFF;
 }
 .sname-on {
   color: #9FDFFF;

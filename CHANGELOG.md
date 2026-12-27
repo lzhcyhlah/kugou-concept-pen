@@ -1,5 +1,23 @@
 # 更新日志
 
+## v1.1.1 — 2026-12-27
+
+- **设置 → 播放设置 → 「下载目录」**：点击在 `默认(应用数据) / /userdisk/Download` 间切换
+- 选中的目录存入主设置（`downloadDir` 字段，持久化）
+- `doDownload` / `loadDownloaded` 改用 `dlDir`（= 设置的目录，默认仍为 `$dataDir/dl`）
+- 切换目录后自动重新扫描该目录里已下载的 `<key>.mp3/` 子目录
+
+### 实测（2026-12-27）
+
+- 循环切换正常：`before=/…/data/dl → after=/userdisk/Music → /userdisk/Music/KuGou → /userdisk/Download → 默认`
+- `/userdisk/Download`：下载成功 `download-stat|3965376 7a2db5… md5url=…`，文件确实落在
+  `/userdisk/Download/4E29…mp3/7a2db5654576359d3b5ffef37dea8a96`（3,965,376 字节）
+- `/userdisk/Music` 及其子目录 `KuGou`：**下载失败**（API 建了目录但没有文件，轮询 45s 后 `download-stat|0`，
+  无错误日志）——因此未放进选项
+- 切换目录后 `save|ok`；`dlDirLabel` 显示目录名
+
+---
+
 ## v1.1.0 — 2026-12-27
 
 UI 重构（参考 BetterPenNcm / NetEaseMusic / PenMusic）：播放列表、图标侧边栏、歌词窗口、下载。

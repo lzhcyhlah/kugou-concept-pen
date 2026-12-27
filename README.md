@@ -35,7 +35,7 @@
 包格式 `.amr`（appid `8001797098718178`，应用名「酷狗概念版」）。
 
 ```bash
-adb push kugou-concept-pen-v1.1.0.amr /tmp/app.amr
+adb push kugou-concept-pen-v1.1.1.amr /tmp/app.amr
 adb shell "miniapp_cli uninstall 8001797098718178"     # 首次安装可省略
 adb shell "miniapp_cli install /tmp/app.amr"
 adb shell "miniapp_cli start 8001797098718178"
@@ -51,7 +51,7 @@ adb shell "miniapp_cli start 8001797098718178"
 
 ```bash
 aiot-cli -q -p                      # 产物 8001797098718178.<x_y_z>.amr → .falcon_/
-python scripts/patch_amr.py 8001797098718178.1_1_0.amr out.amr
+python scripts/patch_amr.py 8001797098718178.1_1_1.amr out.amr
 ```
 
 `scripts/patch_amr.py` 会给 `manifest.json` 注入 `props.addDesktop`（按机型声明桌面可见），
@@ -142,6 +142,17 @@ sp.playFile(url, positionMs, rate, interruptPowerOff, reportPosition)  // → ta
   - 异步下载：轮询 `fs.readdir` + `fs.stat`，等大小稳定（约 3.8MB）再判定完成
   - `downloaded[key]=true` → 按钮显示「已下载」；启动时 `loadDownloaded()` 读 dl 目录恢复
   - 已下载歌曲播放时直接用本地文件（`playFile` 支持本地路径）
+
+---
+
+## 设置 → 下载目录（v1.1.1）
+
+「设置」页的播放设置里有一行「下载目录」，点击循环切换：`默认（应用数据 $dataDir/dl）`
+⇄ `/userdisk/Download`。选择存进主设置的 `downloadDir` 字段并持久化；
+`doDownload` / `loadDownloaded` 都使用 `dlDir`，切换后会重新扫描新目录里的已下载内容。
+
+> 实测：`/userdisk/Download` 可下载；`/userdisk/Music` 及子目录下载时 API 只建目录、不落文件（无错误日志），
+> 因此没放进选项。
 
 ---
 
