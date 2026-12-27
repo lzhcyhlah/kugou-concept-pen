@@ -793,3 +793,27 @@ export function createPlayer() {
     },
   }
 }
+
+
+/**
+ * 用平台 JSAPI 下载文件到本地（音频）。
+ * $falcon.jsapi['http.downloadFile'] 的参数形式需真机验证：先按 { url, filePath } 试；
+ * 成功与否由调用方 fs.stat 检查文件大小判定。
+ */
+export async function downloadTo(url, path) {
+  const api = $falcon.jsapi['http.downloadFile']
+  if (!api) {
+    console.warn('DL|no-api')
+    return null
+  }
+  try {
+    // 实测：参数名是 savePath（传 filePath 会回报 "downloadFile fail: savePath is empty!"）
+    const r = api({ url: url, savePath: path })
+    const v = r && typeof r.then === 'function' ? await r : r
+    console.warn('DL|ret|' + JSON.stringify(v === undefined ? null : v).slice(0, 120))
+    return v
+  } catch (e) {
+    console.warn('DL|err|' + String(e).slice(0, 120))
+    return null
+  }
+}

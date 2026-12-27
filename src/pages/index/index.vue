@@ -8,20 +8,40 @@
           <text class="p-time">{{ fmtTime(sec) }} / {{ fmtTime(duration) }}</text>
           <div class="tfill"></div>
           <div class="p-chip" @click="cycleRate"><text class="p-chip-t">{{ rate }}x</text></div>
+          <div class="p-chip p-chip-m" @click="toggleDownload"><text class="p-chip-t">{{ dlLabel }}</text></div>
+          <div class="p-chip p-chip-m" @click="showQueue = !showQueue"><text class="p-chip-t">{{ showQueue ? '歌词' : '列表' }}</text></div>
         </div>
         <text class="p-title">{{ curName || '未在播放' }}</text>
         <text class="p-sub">{{ paused ? '已暂停' : '正在播放' }}</text>
         <div class="pbar"><div class="pbar-fill" :style="{ width: progressPct + '%' }"></div></div>
         <div class="p-ctl">
           <div class="pbtn" @click="seekBy(-15)"><text class="pbtn-t">-15s</text></div>
-          <div class="pbtn" @click="prev"><text class="pbtn-t">上一首</text></div>
-          <div class="pbtn pbtn-main" @click="pauseOrResume"><text class="pbtn-t">{{ paused ? '继续' : '暂停' }}</text></div>
-          <div class="pbtn" @click="next"><text class="pbtn-t">下一首</text></div>
+          <div class="pbtn" @click="prev"><image class="pbtn-ico" :src="icons.prev" /></div>
+          <div class="pbtn pbtn-main" @click="pauseOrResume"><image class="pbtn-ico" :src="paused ? icons.play : icons.pause" /></div>
+          <div class="pbtn" @click="next"><image class="pbtn-ico" :src="icons.next" /></div>
           <div class="pbtn" @click="seekBy(15)"><text class="pbtn-t">+15s</text></div>
         </div>
       </div>
       <div class="p-right">
-        <text class="p-lyric">{{ playerLyric }}</text>
+        <div v-if="showQueue" class="queue">
+          <div class="queue-head">
+            <text class="queue-title">播放列表 · {{ songs.length }} 首</text>
+          </div>
+          <scroller class="queue-list" :show-scrollbar="false">
+            <div v-for="(it, i) in songs" :key="i" :class="i === curIndex ? 'qrow qrow-on' : 'qrow'" @click="playRow(i)">
+              <text class="qidx">{{ i + 1 }}</text>
+              <text class="qname">{{ it.name }}</text>
+            </div>
+          </scroller>
+        </div>
+        <div v-else class="lyric-wrap">
+          <text v-if="!lyricWindow.length" class="p-lyric">{{ playerLyric }}</text>
+          <div v-else class="lyric-body">
+            <div v-for="l in lyricWindow" :key="l.i" :class="l.on ? 'lyrow lyrow-on' : 'lyrow'" @click="seekToLine(l.i)">
+              <text :class="l.on ? 'lytext lytext-on' : 'lytext'">{{ l.text }}</text>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -30,17 +50,17 @@
       <!-- 左栏 -->
       <div class="rail" :style="{ width: layout.railW + 'px' }">
         <div :class="page === 'home' ? 'rbtn rbtn-on' : 'rbtn'" @click="railTop">
-          <text class="rbtn-t">{{ page === 'home' ? '首页' : '返回' }}</text>
+          <image class="rbtn-ico" :src="page === 'home' ? icons.note : icons.back" />
         </div>
         <div class="rfill"></div>
         <div :class="page === 'ranks' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('ranks')">
-          <text class="rbtn-t">发现</text>
+          <image class="rbtn-ico" :src="icons.disc3" />
         </div>
         <div :class="page === 'mine' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('mine')">
-          <text class="rbtn-t">我的</text>
+          <image class="rbtn-ico" :src="icons.user" />
         </div>
         <div :class="page === 'settings' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('settings')">
-          <text class="rbtn-t">设置</text>
+          <image class="rbtn-ico" :src="icons.settings" />
         </div>
       </div>
 
@@ -172,7 +192,7 @@
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.0.7 · 非官方客户端</text>
+            <text class="sline2">v1.1.0 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
             <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
           </div>
@@ -201,8 +221,12 @@ import {
   directSheetSongs,
   directSongUrl,
   directMySheets,
+  downloadTo,
 } from '@/utils/kugou.js'
 import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
+import { ICON } from '@/utils/icons.js'
+import fs from 'fs'
+import md5 from '@/utils/md5.js'
 
 const TEST_AUTO = false
 
@@ -234,6 +258,10 @@ export default {
       duration: 0,
       rate: 1,
       paused: false,
+      showQueue: false,
+      downloaded: {},
+      dlFiles: {},
+      dlBusyKey: '',
       playerOpen: false,
       listKey: 0,
       autoStop: true,
@@ -282,7 +310,7 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.0.7'
+      return 'v1.1.0'
     },
     initial() {
       const n = this.nick || 'M'
@@ -309,6 +337,46 @@ export default {
       if (!this.duration || this.duration <= 0) return 0
       const v = (this.sec / this.duration) * 100
       return v < 0 ? 0 : v > 100 ? 100 : v
+    },
+    icons() {
+      return ICON
+    },
+    lyricIndex() {
+      const lines = this.lyricLines
+      if (!lines.length) return -1
+      let idx = -1
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].t <= this.sec) idx = i
+        else break
+      }
+      return idx
+    },
+    lyricWindow() {
+      const lines = this.lyricLines
+      if (!lines.length) return []
+      const idx = this.lyricIndex
+      let start = idx - 2
+      if (start < 0) start = 0
+      let end = start + 5
+      if (end > lines.length) end = lines.length
+      if (end - start < 5 && lines.length >= 5) start = lines.length - 5
+      const out = []
+      for (let i = start; i < end; i++) {
+        out.push({ i: i, text: lines[i].text, on: i === idx })
+      }
+      return out
+    },
+    curSongKey() {
+      const it = this.songs[this.curIndex]
+      if (!it) return ''
+      return it.hash ? String(it.hash) : 'a' + String(it.aaId || '')
+    },
+    dlLabel() {
+      const k = this.curSongKey
+      if (!k) return '下载'
+      if (this.dlBusyKey === k) return '下载中'
+      if (this.downloaded && this.downloaded[k]) return '已下载'
+      return '下载'
     },
   },
   mounted() {
@@ -337,6 +405,7 @@ export default {
     this.manualStop = false
     this.curId = ''
     this.pollTimer = null
+    this.loadDownloaded()
     this.loadSettings().then(() => {
       if (TEST_AUTO) this.autoTest()
       else this.loadDiscover()
@@ -525,6 +594,10 @@ export default {
         this.status = '取链失败'
         return
       }
+      const dlKey0 = it.hash ? String(it.hash) : 'a' + String(it.aaId || '')
+      if (this.dlFiles && this.dlFiles[dlKey0]) {
+        url = this.dlFiles[dlKey0]
+      }
       try {
         const p = this.ensurePlayer()
         this.manualStop = false
@@ -684,6 +757,111 @@ export default {
         this.startAt(this.sec)
       }
       this.log('rate', this.rate)
+    },
+    seekToLine(i) {
+      const lines = this.lyricLines
+      if (!lines || i < 0 || i >= lines.length) return
+      if (!this.player || !this.curUrl) return
+      const max = this.duration ? Math.max(0, this.duration - 1) : 1e9
+      const t = Math.max(0, Math.min(max, Math.floor(lines[i].t)))
+      if (this.paused) {
+        this.sec = t
+        this.resumeSec = t
+        this.status = '已定位 ' + this.fmtTime(t)
+        return
+      }
+      this.stopAt = Date.now()
+      try { this.player.quickStop() } catch (e) {}
+      this.sec = t
+      this.startAt(t)
+      this.status = '已定位 ' + this.fmtTime(t)
+      this.log('lyric-seek', t + 's')
+    },
+    toggleDownload() {
+      const it = this.songs[this.curIndex]
+      if (!it) {
+        this.status = '还没有播放歌曲'
+        return
+      }
+      this.doDownload(it)
+    },
+    async doDownload(it) {
+      const key = it.hash ? String(it.hash) : 'a' + String(it.aaId || '')
+      if (!key) return
+      if (this.downloaded[key]) {
+        this.status = '已下载'
+        return
+      }
+      if (!this.curUrl) {
+        this.status = '没有下载地址'
+        return
+      }
+      this.dlBusyKey = key
+      this.status = '下载中…'
+      try {
+        const dir = $dataDir + '/dl'
+        try { await fs.mkdir(dir) } catch (e) {}
+        // 实测：savePath 以 .mp3 结尾时（如 dl/<key>.mp3）会被当作文件基名 → 建同名目录并把音频下载到里面
+        const songDir = dir + '/' + key + '.mp3'
+        await downloadTo(this.curUrl, songDir)
+        let ok = false
+        let sz = 0
+        let found = ''
+        let prevSz = -1
+        for (let tries = 0; tries < 45; tries++) {
+          await new Promise((res) => setTimeout(res, 1000))
+          let curSz = 0
+          let curName = ''
+          try {
+            const nn = await fs.readdir(songDir)
+            const arr = (nn || []).map((x) => (typeof x === 'string' ? x : x && x.name)).filter(Boolean)
+            for (let i = 0; i < arr.length; i++) {
+              const nm = arr[i]
+              try {
+                const st = await fs.stat(songDir + '/' + nm)
+                const s2 = st && (st.size || st.st_size || 0)
+                if (s2 > curSz) { curSz = s2; curName = nm }
+              } catch (e) {}
+            }
+          } catch (e) {}
+          if (tries % 2 === 0 || curSz !== prevSz) this.log('dt' + tries, curSz + ' ' + curName.slice(0, 8))
+          if (curSz > 10000 && curSz === prevSz) { found = curName; sz = curSz; ok = true; break }
+          prevSz = curSz
+        }
+        this.log('download-stat', sz + ' ' + found + ' md5url=' + md5(this.curUrl))
+        if (ok) {
+          this.downloaded[key] = true
+          this.dlFiles[key] = songDir + '/' + found
+          this.status = '下载完成'
+        } else {
+          this.status = '下载失败'
+        }
+      } catch (e) {
+        this.status = '下载失败'
+        this.log('download-err', String(e))
+      }
+      this.dlBusyKey = ''
+    },
+    async loadDownloaded() {
+      try {
+        const dir = $dataDir + '/dl'
+        const names = await fs.readdir(dir)
+        const list = (names || []).map((n) => (typeof n === 'string' ? n : n && n.name)).filter(Boolean)
+        const m = {}
+        const files = {}
+        for (let i = 0; i < list.length; i++) {
+          const nm = list[i]
+          if (nm.length < 8) continue
+          const key = nm.replace(/\.mp3$/, '')
+          try {
+            const sub = await fs.readdir(dir + '/' + nm)
+            const sl = (sub || []).map((x) => (typeof x === 'string' ? x : x && x.name)).filter(Boolean)
+            if (sl.length) { m[key] = true; files[key] = dir + '/' + nm + '/' + sl[0] }
+          } catch (e) {}
+        }
+        this.downloaded = m
+        this.dlFiles = files
+      } catch (e) {}
     },
     autoNext() {
       if (this.curIndex < 0) return
@@ -954,6 +1132,10 @@ export default {
 .rbtn-t {
   font-size: 5.83vh;
   color: #b9b9c0;
+}
+.rbtn-ico {
+  width: 10vh;
+  height: 10vh;
 }
 .rfill {
   flex: 1;
@@ -1387,6 +1569,88 @@ export default {
 .pbtn-t {
   font-size: 6.67vh;
   color: #ffffff;
+}
+.pbtn-ico {
+  width: 8.33vh;
+  height: 8.33vh;
+}
+.p-chip-m {
+  margin-left: 1.67vh;
+}
+.queue {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+.queue-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 9vh;
+  flex: none;
+}
+.queue-title {
+  font-size: 6.25vh;
+  color: #9FDFFF;
+}
+.queue-list {
+  flex: 1;
+  width: 100%;
+}
+.qrow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 12.5vh;
+  padding-left: 1.67vh;
+  border-radius: 1.67vh;
+}
+.qrow-on {
+  background-color: #2e3138;
+}
+.qidx {
+  width: 5.83vh;
+  font-size: 4.58vh;
+  color: #888890;
+}
+.qname {
+  flex: 1;
+  font-size: 6.67vh;
+  color: #ffffff;
+}
+.lyric-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.lyric-body {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.lyrow {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  justify-content: center;
+  padding-top: 1.25vh;
+  padding-bottom: 1.25vh;
+}
+.lytext {
+  font-size: 5.42vh;
+  color: #888890;
+  text-align: center;
+}
+.lytext-on {
+  font-size: 10vh;
+  color: #9FDFFF;
+  text-align: center;
 }
 .p-right {
   display: flex;

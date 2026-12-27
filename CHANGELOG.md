@@ -1,5 +1,53 @@
 # 更新日志
 
+## v1.1.0 — 2026-12-27
+
+UI 重构（参考 BetterPenNcm / NetEaseMusic / PenMusic）：播放列表、图标侧边栏、歌词窗口、下载。
+
+### 侧边栏图标（取自 BetterPenNcm 的 Lucide PNG 图标）
+
+- 四个导航键由文字改为 `<image>` 图标（白 PNG，data-URI）：
+  首页→note、返回→back、发现→disc3、我的→user、设置→settings
+- 选中态仍用按钮底色（`#2e3138` + 描边）表示，平台不能给 image 染色
+- 播放控制键也改成图标：prev / pause（paused 时 play）/ next
+
+### 播放列表（播放页）
+
+- 播放页右上新增「列表」按钮，可切到右侧的 **播放列表**（`songs` 队列）
+- 列表是 `<scroller>`，可触摸滚动；当前播放行高亮；点任意行立即切换播放
+
+### 歌词显示优化
+
+- 原来只显示当前一行 → 现在显示 **当前行 ± 2 行的窗口**（最多 5 行）：
+  当前行 10vh (~24px) 高亮色 `#9FDFFF`，其余 5.42vh (~13px) 灰色
+- **点歌词行跳转到对应时间**（quickStop + playFile(positionMs)）
+- `lyricIndex` 由 `sec` 计算；`lyricWindow` 返回带 `on` 标记的行数组
+
+### 下载
+
+- 播放页顶部「下载」按钮 → `$falcon.jsapi['http.downloadFile']` 下载当前曲目到
+  `$dataDir/dl/<hash|a+aaId>.mp3`（目录用 fs.mkdir 建）
+- 下载后 `fs.stat` 校验大小 >10KB → 标记 `downloaded[key]=true`；按钮显示「已下载」
+- 启动时 `fs.readdir($dataDir/dl)` 恢复已下载列表
+- 已下载的歌曲播放时直接使用本地文件路径（playFile 支持本地文件）
+
+### 真机验证（2026-12-27）
+
+- 通过用户提供经 InkBridge 解锁的 ADB 验证（`adb shell auth` 认证已用 InkBridge 一键维护通道解决）
+- 日志实测：`UI|n1|lyrics=74 win=5 idx=0 on=1 dur=289`（歌词窗口/高亮）、`UI|n2|queue=20 curIdx=0`（播放列表）
+- **`http.downloadFile` 参数实测**：
+  - 参数名是 `savePath`（传 filePath 会报 `downloadFile fail: savePath is empty!`）
+  - `savePath` 传 `$dataDir/dl/<key>.mp3` 时被当目录解析：建同名目录，下载文件写在其内
+  - 下载文件名为 `md5(url)`，大小约 3.8MB
+  - 下载是异步的：需轮询 `fs.readdir`/`fs.stat` 直到**大小稳定**（<10KB 或还没写完会误判）
+  - 成功日志：`download-stat|3830799 f82a88d6… md5url=f82a88d6…`，文件持久存在
+  - 本地播放路径：`dlFiles[key] = dl/<key>.mp3/<md5(url)>`；`downloaded[key]=true` → 按钮显示「已下载」
+  - 启动时 `loadDownloaded()` 读 dl 目录（每首歌一个 `<key>.mp3/` 目录）恢复 downloaded/dlFiles
+
+> 说明：屏幕当时停系统「法律监管」页/背光被休眠，截图与视觉验证没做成；上述均为 adb 日志 + 文件系统实测。
+
+---
+
 ## v1.0.7 — 2026-12-27
 
 播放优化（参考 BetterPenNcm / NetEaseMusic 的 `soundPlayerEngine` 与 PenMusic 的 player 逻辑）。

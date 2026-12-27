@@ -35,7 +35,7 @@
 包格式 `.amr`（appid `8001797098718178`，应用名「酷狗概念版」）。
 
 ```bash
-adb push kugou-concept-pen-v1.0.7.amr /tmp/app.amr
+adb push kugou-concept-pen-v1.1.0.amr /tmp/app.amr
 adb shell "miniapp_cli uninstall 8001797098718178"     # 首次安装可省略
 adb shell "miniapp_cli install /tmp/app.amr"
 adb shell "miniapp_cli start 8001797098718178"
@@ -51,7 +51,7 @@ adb shell "miniapp_cli start 8001797098718178"
 
 ```bash
 aiot-cli -q -p                      # 产物 8001797098718178.<x_y_z>.amr → .falcon_/
-python scripts/patch_amr.py 8001797098718178.1_0_7.amr out.amr
+python scripts/patch_amr.py 8001797098718178.1_1_0.amr out.amr
 ```
 
 `scripts/patch_amr.py` 会给 `manifest.json` 注入 `props.addDesktop`（按机型声明桌面可见），
@@ -129,6 +129,19 @@ sp.playFile(url, positionMs, rate, interruptPowerOff, reportPosition)  // → ta
 
 页面新增：**-15s / +15s 定位**、**倍速按钮**（1→1.25→1.5→2→0.75）、
 **当前 / 总时长 + 进度条**、**播完自动下一首**。详见 [`docs/播放优化.md`](docs/播放优化.md)。
+
+---
+
+## 播放列表 · 图标侧栏 · 歌词窗口 · 下载（v1.1.0）
+
+- **侧边栏**：文字改为 Lucide PNG 图标（取自 BetterPenNcm `src/assets`），`<image :src="data-uri">`
+- **播放列表**：播放页右上「列表」切换右侧面板，`<scroller>` 可滚动，当前行高亮，点行切换播放
+- **歌词**：显示当前行 ±2 行窗口（当前行放大高亮），点任意歌词行 seek 到对应时间
+- **下载**：`$falcon.jsapi['http.downloadFile']({ url, savePath })`
+  - `savePath` 传 `$dataDir/dl/<key>.mp3` → 建成同名目录，文件在里面，名字是 `md5(url)`
+  - 异步下载：轮询 `fs.readdir` + `fs.stat`，等大小稳定（约 3.8MB）再判定完成
+  - `downloaded[key]=true` → 按钮显示「已下载」；启动时 `loadDownloaded()` 读 dl 目录恢复
+  - 已下载歌曲播放时直接用本地文件（`playFile` 支持本地路径）
 
 ---
 
