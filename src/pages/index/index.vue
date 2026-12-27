@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.4.0 · 星夜</text>
+              <text class="sdesc">版本 v1.5.0 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.4.0</text>
+              <text class="about-dim">版本 v1.5.0</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.4.0 · 启动检测上次播放（persist pl + SoundPlayer 事件探测）</text>
+              <text class="about-txt">v1.5.0 · 系统播放器（port NetEaseMusic systemMedia contract）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -395,6 +395,7 @@ import {
   directDelPlaylistSongs,
 } from '@/utils/kugou.js'
 import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
+import { systemPlayback } from '@/utils/systemMedia.js'
 import { ICON } from '@/utils/icons.js'
 import fs from 'fs'
 import md5 from '@/utils/md5.js'
@@ -510,7 +511,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.4.0'
+      if (this.page === 'about') return 'v1.5.0'
       return ''
     },
     initial() {
@@ -635,6 +636,13 @@ export default {
     setInterval(() => {
       if (this.curUrl && this.curIndex >= 0) this.savePlayState()
     }, 8000)
+    setInterval(() => {
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) {
+        systemPlayback.position().then((ms) => {
+          this.sec = Math.floor((Number(ms) || 0) / 1000)
+        })
+      }
+    }, 1000)
   },
   watch: {
     lyricIndex() {
@@ -700,6 +708,7 @@ export default {
         if (typeof obj.autoStop === 'boolean') this.autoStop = obj.autoStop
         if (typeof obj.showLyric === 'boolean') this.showLyric = obj.showLyric
         if (typeof obj.downloadDir === 'string') this.downloadDir = obj.downloadDir
+        if (typeof obj.sysPlayer === 'boolean') this.sysPlayer = obj.sysPlayer
       }
       try {
         const tk = await persistLoad($dataDir, 'tk')
@@ -719,7 +728,7 @@ export default {
     },
     async saveSettings() {
       try {
-        const ok = await persistSave($dataDir, { autoStop: this.autoStop, showLyric: this.showLyric, downloadDir: this.downloadDir })
+        const ok = await persistSave($dataDir, { autoStop: this.autoStop, showLyric: this.showLyric, downloadDir: this.downloadDir, sysPlayer: this.sysPlayer })
         if (this.token) await persistSave($dataDir, { token: this.token, userid: this.userId }, 'tk')
         $falcon.__token = this.token
         this.log('save', ok ? 'ok' : 'fail')
@@ -842,6 +851,26 @@ export default {
       if (this.dlFiles && this.dlFiles[dlKey0]) {
         url = this.dlFiles[dlKey0]
       }
+      if (this.sysPlayer) {
+        try {
+          this.status = '交给系统播放器…'
+          const items = [{ id: String(it.hash || it.aaId || ''), source: 'kgmusic', title: it.name || '', artist: it.singer || '', durationMs: 0, mediaUrl: url }]
+          this.curIndex = i
+          this.curName = it.name
+          this.curUrl = url
+          this.sec = 0
+          this.paused = false
+          await systemPlayback.play(items, 0, url)
+          this.log('sysplay', 'ok ' + it.name)
+          this.status = '系统播放器播放中'
+          this.playerOpen = true
+          this.savePlayState()
+          return
+        } catch (e) {
+          this.log('sysplay-err', String(e))
+          this.status = '系统播放器失败，回退'
+        }
+      }
       try {
         const p = this.ensurePlayer()
         this.manualStop = false
@@ -904,15 +933,18 @@ export default {
         return
       }
       if (k === 'sysPlayer') {
-        if (!this.sysPlayer) {
-          const ok = this.initSystemPlayer()
-          if (!ok) {
-            this.status = '系统播放器不可用'
-            return
-          }
+        this.log('sysplayer', 'supported=' + systemPlayback.isSupported())
+        if (!this.sysPlayer && !systemPlayback.isSupported()) {
+          this.status = '系统播放器不可用'
+          return
         }
         this.sysPlayer = !this.sysPlayer
+        if (!this.sysPlayer) {
+          systemPlayback.control('resetPlayer').catch(() => {})
+        }
         this.status = '系统播放器：' + (this.sysPlayer ? '开' : '关')
+        this.saveSettings()
+        this.log('sysplayer', 'toggle=' + this.sysPlayer)
       }
     },
     initSystemPlayer() {
@@ -954,6 +986,19 @@ export default {
       }
     },
     pauseOrResume() {
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) {
+        if (!this.paused) {
+          systemPlayback.control('pause').catch(() => {})
+          this.resumeSec = this.sec
+          this.paused = true
+          this.status = '已暂停'
+        } else {
+          systemPlayback.control('play').catch(() => {})
+          this.paused = false
+          this.status = '播放中'
+        }
+        return
+      }
       if (!this.player || !this.curUrl) {
         this.status = '还没播'
         return

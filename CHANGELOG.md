@@ -1,5 +1,48 @@
 # 更新日志
 
+## v1.5.0 — 2026-12-27
+
+**系统播放器（照 NetEaseMusic 的 systemMediaContract 移植）**
+
+- 参照笔上已装的「网易云音乐 2.1.45」实现（源码 jwbb903/NetEaseMusic）：
+  - `$service_proxy`（libfalcon.so 提供）→ `connect('falcon://8001650599023931/mediaPlayerService')`
+  - 向系统媒体服务 `playAlbum({playInfo: JSON.stringify(info), playOptions: JSON.stringify(...)})`
+  - `info = {provider_info:{type:'mediaplayer_list', name:'酷狗概念版', path:'falcon://8001797098718178/systemProvider'},
+    play_album_unique_id, media_list_type:'kgmusic', album_info, media_info, backgroundQueue:{items,index,firstSession}}`
+  - media 字段：media_source / media_id_key('sp1~albumKey~source~id~position') / media_title / media_artist /
+    media_url / media_duration(ms) / media_history_pos 等
+  - 系统回调：`getProviderType`→'mediaplayer_list'、`entryAlbum`（读 backgroundQueue）、`getCurrentAlbum`、
+    `getCurrentMediaCount`、`loadMedia/loadFirstMedia/loadLastMedia/next/previous`、`notifyMediaPlayAction`、
+    `clearMediaList/resetCurrentMediaList`、`getFavoriteState`
+- **新文件** `src/utils/systemMedia.js`（前台 SystemPlayback：support/connect/play/control/position/playing）
+  与 `src/providers/systemProvider.js`（provider 入口）——**静态 `import ServiceProxy from '$service_proxy'`**
+  （用 `require('$service_proxy')` 在独立 .js 模块里报 `ReferenceError: require is not defined`）
+- `src/app.json` 新增：`"providers": {"systemProvider": "providers/systemProvider.js"}`
+  → aiot-cli 产出 `providers/systemProvider.js.bin`（amr 6 个文件）
+- index.vue：设置「系统播放器」开关 → `systemPlayback.isSupported()`；开启后 `playRow` 走
+  `systemPlayback.play(items=[当前歌曲], 0, url)`（不再用 SoundPlayer）；`pauseOrResume` → control('pause'/'play')；
+  1s 轮询 `getCurrentPos` 更新 sec；关闭时 control('resetPlayer')；`sysPlayer` 写入主设置持久化
+
+### 真机实测（2026-12-27）
+
+```
+UI|syssup|supported=true
+SYS|playAlbum accepted true
+UI|sysplay|ok 明明就
+PROV|onCreate → onConnected -> providerReady → entryAlbum items=1 index=0 → loadMedia at=0 明明就
+UI|s1|sec=2 paused=false status=系统播放器播放中 album=my5h16pf-1
+UI|s2|sec=5 paused=false status=系统播放器播放中
+（PROV 还收到一个未处理的 downloadSubtitleFile，按默认 status 7 回复）
+```
+
+### 限制（首版「尝试」）
+
+- 队列只给当前 1 首（items 只有一首，durationMs=0，没歌词字幕）→ next/prev 在系统侧会越界
+- seekBy/cycleRate 等还没接到 system control（seekPosition 等）
+- 若某机型没有 `$service_proxy` → isSupported=false，「系统播放器：不可用」
+
+---
+
 ## v1.4.0 — 2026-12-27
 
 **启动时检测「目前是否在播放」**

@@ -1,4 +1,4 @@
-{
+﻿{
   "pages": {
     "index": "pages/index/index.vue",
     "page": "pages/page/page.vue"
@@ -8,4 +8,9 @@
           "lessPaths": ["styles"]
       }
   }
+
+  ,"providers": {
+    "systemProvider": "providers/systemProvider.js"
+  }
 }
+
