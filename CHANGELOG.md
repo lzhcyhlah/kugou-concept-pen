@@ -1,5 +1,29 @@
 # 更新日志
 
+## v1.3.1 — 2026-12-27
+
+**歌词可以滑动了**
+
+- 歌词窗口（`lyricWindow`）中心 = `lyricIndex + lyricShift`，`lyricShift` 是拖动产生的行偏移
+- `.lyric-wrap` 绑定 `@touchstart/@touchmove/@touchend/@touchcancel`：
+  - 坐标读取 `lyrPoint(e)`：按 BPN 的经验逐级兜 `changedTouches → touches → targetTouches → e.data → e.detail → e`，
+    字段 `pageY → clientY → screenY → y`（不同固件字段不同）
+  - `lyrMove`：`shift = 基础偏移 - round(Δy / 行高)`，行高按 `layout.h * 0.0792`（约 lyrow 1.25vh上下 padding + 5.42vh 字）
+    并 clamp 到 `[-idx, n-1-idx]`
+- 拖动后 `lyricManual=true` → 停止自动跟随（新行到来不再重置窗口），顶部出现「**回到当前**」按钮 → 点击复位
+- 点歌词行 seek 仍保留；`playRow` / 加载歌词时复位 shift/manual
+- 新样式 `.lyr-back` / `.lyr-back-t`
+
+### 真机实测（2026-12-27）
+
+```
+UI|l1|lines=83 idx=8 win=[6,7,8,9,10]        自动跟随窗口
+UI|l2|idx=12 shift=5 manual=true win=[15..19] 向上拖（pageY 140→40）后窗口后移、暂停自动跟随
+UI|l3|shift=0 manual=false win=[10..14]        resumeLyric() → 回当前行窗口
+```
+
+---
+
 ## v1.3.0 — 2026-12-27
 
 列表的加入与删除：

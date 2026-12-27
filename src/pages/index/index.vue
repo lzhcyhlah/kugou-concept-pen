@@ -46,7 +46,8 @@
             </div>
           </scroller>
         </div>
-        <div v-else class="lyric-wrap">
+        <div v-else class="lyric-wrap" @touchstart="lyrDown" @touchmove="lyrMove" @touchend="lyrUp" @touchcancel="lyrUp">
+          <div v-if="lyricManual" class="lyr-back" @click="resumeLyric"><text class="lyr-back-t">回到当前</text></div>
           <text v-if="!lyricWindow.length" class="p-lyric">{{ playerLyric }}</text>
           <div v-else class="lyric-body">
             <div v-for="l in lyricWindow" :key="l.i" :class="l.on ? 'lyrow lyrow-on' : 'lyrow'" @click="seekToLine(l.i)">
@@ -263,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.3.0 · 星夜</text>
+              <text class="sdesc">版本 v1.3.1 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -335,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.3.0</text>
+              <text class="about-dim">版本 v1.3.1</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -343,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.3.0 · 列表加入/删除（歌单加歌、删歌、队列移除）</text>
+              <text class="about-txt">v1.3.1 · 歌词可拖动（手动浏览 + 回到当前）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -432,6 +433,11 @@ export default {
       rate: 1,
       paused: false,
       showQueue: false,
+      lyricShift: 0,
+      lyricManual: false,
+      lyrDragging: false,
+      lyrY0: 0,
+      lyrBaseShift: 0,
       showSheetPick: false,
       inputPurpose: 'search',
       downloadDir: '',
@@ -502,7 +508,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.3.0'
+      if (this.page === 'about') return 'v1.3.1'
       return ''
     },
     initial() {
@@ -546,13 +552,18 @@ export default {
     },
     lyricWindow() {
       const lines = this.lyricLines
-      if (!lines.length) return []
+      const n = lines.length
+      if (!n) return []
       const idx = this.lyricIndex
-      let start = idx - 2
+      // 手动拖动时以 (idx + lyricShift) 为窗口中心
+      let center = (idx < 0 ? 0 : idx) + (this.lyricShift || 0)
+      if (center < 0) center = 0
+      if (center > n - 1) center = n - 1
+      let start = center - 2
       if (start < 0) start = 0
       let end = start + 5
-      if (end > lines.length) end = lines.length
-      if (end - start < 5 && lines.length >= 5) start = lines.length - 5
+      if (end > n) end = n
+      if (end - start < 5 && n >= 5) start = n - 5
       const out = []
       for (let i = start; i < end; i++) {
         out.push({ i: i, text: lines[i].text, on: i === idx })
@@ -618,6 +629,11 @@ export default {
       if (TEST_AUTO) this.autoTest()
       else this.loadDiscover()
     })
+  },
+  watch: {
+    lyricIndex() {
+      if (!this.lyricManual && !this.lyrDragging) this.lyricShift = 0
+    },
   },
   methods: {
     log(k, v) {
@@ -822,7 +838,7 @@ export default {
         this.sec = 0
         this.duration = 0
         this.paused = false
-        this.lyricLines = []
+        this.lyricLines = []; this.lyricShift = 0; this.lyricManual = false
         this.stopAt = Date.now()
         this.curId = ''
         await this.startAt(0)
@@ -1103,6 +1119,79 @@ export default {
       if (i < this.curIndex) this.curIndex--
       this.listKey++
       this.status = '已从播放列表移除'
+    },
+    lyrPoint(e) {
+      // 平台触摸坐标字段不统一：changedTouches → touches → targetTouches → data → detail → event
+      const pick = (t) => {
+        if (!t) return NaN
+        const ks = ['pageY', 'clientY', 'screenY', 'y']
+        for (let i = 0; i < ks.length; i++) {
+          const raw = t[ks[i]]
+          if (raw === undefined || raw === null) continue
+          const num = Number(raw)
+          if (isFinite(num)) return num
+        }
+        return NaN
+      }
+      const fromList = (list) => {
+        if (!list) return NaN
+        const len = Number(list.length) || 0
+        if (len > 0) {
+          for (let i = 0; i < len; i++) {
+            const v = pick(list[i])
+            if (isFinite(v)) return v
+          }
+          return NaN
+        }
+        return pick(list)
+      }
+      if (!e) return NaN
+      let v = fromList(e.changedTouches)
+      if (isFinite(v)) return v
+      v = fromList(e.touches)
+      if (isFinite(v)) return v
+      v = fromList(e.targetTouches)
+      if (isFinite(v)) return v
+      if (e.data) {
+        v = fromList(e.data.changedTouches)
+        if (isFinite(v)) return v
+        v = fromList(e.data.touches)
+        if (isFinite(v)) return v
+        v = pick(e.data)
+        if (isFinite(v)) return v
+      }
+      if (e.detail) {
+        v = pick(e.detail)
+        if (isFinite(v)) return v
+      }
+      return pick(e)
+    },
+    lyrDown(e) {
+      const y = this.lyrPoint(e)
+      if (!isFinite(y)) return
+      this.lyrDragging = true
+      this.lyrY0 = y
+      this.lyrBaseShift = this.lyricShift || 0
+    },
+    lyrMove(e) {
+      if (!this.lyrDragging) return
+      const y = this.lyrPoint(e)
+      if (!isFinite(y)) return
+      const rowH = (this.layout.h || 240) * 0.0792
+      const idx = this.lyricIndex < 0 ? 0 : this.lyricIndex
+      const max = this.lyricLines.length - 1 - idx
+      let sh = this.lyrBaseShift - Math.round((y - this.lyrY0) / rowH)
+      if (sh < -idx) sh = -idx
+      if (sh > max) sh = max
+      this.lyricShift = sh
+      this.lyricManual = sh !== 0
+    },
+    lyrUp() {
+      this.lyrDragging = false
+    },
+    resumeLyric() {
+      this.lyricShift = 0
+      this.lyricManual = false
     },
     toggleQueue() {
       this.showQueue = !this.showQueue
@@ -1481,7 +1570,7 @@ export default {
       this.status = '已停止'
       this.curIndex = -1
       this.sec = 0
-      this.lyricLines = []
+      this.lyricLines = []; this.lyricShift = 0; this.lyricManual = false
     },
     next() {
       const list = this.songs
@@ -2349,6 +2438,20 @@ export default {
   font-size: 10vh;
   color: #9FDFFF;
   text-align: center;
+}
+.lyr-back {
+  height: 6.67vh;
+  padding-left: 2.08vh;
+  padding-right: 2.08vh;
+  border-radius: 3.33vh;
+  background-color: #242428;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 1.25vh;
+}
+.lyr-back-t {
+  font-size: 4.17vh;
+  color: #9FDFFF;
 }
 .p-right {
   display: flex;
