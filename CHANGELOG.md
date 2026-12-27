@@ -1,5 +1,31 @@
 # 更新日志
 
+## v1.3.4 — 2026-12-27
+
+**点「正在播放」的那首歌不从头重播**
+
+- `playRow(i, force)` 新增 `force` 参数；`i === curIndex && curUrl` 且非 force 时：
+  - 设 `playerOpen = true`（打开播放页）
+  - 若 `paused` → `pauseOrResume()` 从 `resumeSec` 续播
+  - 否则什么都不重做（播放继续），日志 `play-same`
+- `next()/prev()/autoNext()` 改为 `playRow(i, true)`（单曲列表 `next` 时还能重新开始）
+- 播放全部 `playAll()` 仍是 `playRow(0)`（若正在播第一首则不会重播）
+
+### 真机实测（2026-12-27）
+
+```
+UI|b1|sec=4 paused=false
+UI|play-same|0 sec=4
+UI|b2|after same tap sec=4 paused=false open=true   ← 点正在播的这首：不归零、打开播放页
+UI|b3|sec=6                                           ← 继续播放
+UI|b4|paused=true sec=6 resume=6
+UI|play-same|0 sec=6
+UI|b5|after tap while paused sec=6 paused=false       ← 暂停时点它：从 6s 续播
+UI|b6|sec=8
+```
+
+---
+
 ## v1.3.3 — 2026-12-27
 
 **修复「退出即停」不生效**：

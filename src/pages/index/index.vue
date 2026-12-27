@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.3.3 · 星夜</text>
+              <text class="sdesc">版本 v1.3.4 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.3.3</text>
+              <text class="about-dim">版本 v1.3.4</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.3.3 · 修复退出即停（__player 未赋值）</text>
+              <text class="about-txt">v1.3.4 · 点正在播放的歌不重播（打开/续播）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -508,7 +508,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.3.3'
+      if (this.page === 'about') return 'v1.3.4'
       return ''
     },
     initial() {
@@ -804,9 +804,16 @@ export default {
       }
     },
     // ---------- 播放 ----------
-    async playRow(i) {
+    async playRow(i, force) {
       const it = this.songs[i]
       if (!it) return
+      // 点的正是当前这首（播放中/暂停中）：不从头重播 → 打开播放页；暂停时从 resumeSec 继续
+      if (!force && i === this.curIndex && this.curUrl) {
+        this.playerOpen = true
+        if (this.paused) this.pauseOrResume()
+        this.log('play-same', i + ' sec=' + this.sec)
+        return
+      }
       this.status = '取地址…'
       let url = null
       if (it.hash) {
@@ -1369,7 +1376,7 @@ export default {
     autoNext() {
       if (this.curIndex < 0) return
       if (this.curIndex + 1 < this.songs.length) {
-        this.playRow(this.curIndex + 1)
+        this.playRow(this.curIndex + 1, true)
       } else {
         this.status = '已播完列表'
         this.paused = true
@@ -1590,13 +1597,13 @@ export default {
       const list = this.songs
       if (!list.length) return
       const i = this.curIndex < 0 ? 0 : (this.curIndex + 1) % list.length
-      this.playRow(i)
+      this.playRow(i, true)
     },
     prev() {
       const list = this.songs
       if (!list.length) return
       const i = this.curIndex <= 0 ? list.length - 1 : this.curIndex - 1
-      this.playRow(i)
+      this.playRow(i, true)
     },
   },
 }
