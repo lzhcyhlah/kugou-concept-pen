@@ -63,9 +63,29 @@ class KugouSystemProvider extends Base {
     let data
     try { data = object(params) } catch (e) { reply({ status: 8 }); return }
     const items = this.items || []
+    plog('cmd ' + action)
     switch (action) {
       case 'getProviderType':
         reply('mediaplayer_list')
+        break
+      case 'getPoviderName':
+        reply('kugou-MediaPlayerListProvider')
+        break
+      case 'loadMore':
+        reply({ status: 2 })
+        break
+      case 'random':
+        reply({ status: 8 })
+        break
+      case 'downloadSubtitleFile':
+        reply({ status: 0 })
+        break
+      case 'addToFavorite':
+      case 'removeFromFavorite':
+      case 'resetPlayer':
+      case 'delMedia':
+      case 'delMedias':
+        reply({})
         break
       case 'entryAlbum': {
         const queue = data.backgroundQueue

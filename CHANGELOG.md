@@ -1,5 +1,24 @@
 # 更新日志
 
+## v1.5.1 — 2026-12-27
+
+对照**官方版网易云音乐 v2.20.0**（笔上 appid `8001649731775833`，otaVersion 4.20.0）修复系统播放器问题：
+
+- 官方 2.20.0 结构：`providers/mediaPlayerListProvider.js.bin`，`media_list_type: cloudmusic_media_list`，
+  provider 处理 `getProviderType / getPoviderName / entryAlbum / loadMore / loadMedia / loadFirstMedia / loadLastMedia /
+  previous / random / downloadSubtitleFile / getFavoriteState / addToFavorite / removeFromFavorite / clearMediaList /
+  notifyMediaPlayAction / getCurrentMediaCount / delMedia / delMedias / resetPlayer`
+- **修 SyntaxError**：我们 provider 对 `downloadSubtitleFile` 回了 `{status:7}` → 系统侧
+  `SyntaxError: unexpected token: 'undefined'`（`JSON.parse(undefined)`，14:35 起反复出现）
+  → 现在回 `{status:0}`；并补了 `getPoviderName`('kugou-MediaPlayerListProvider')、`loadMore`、`random`、
+  `addToFavorite/removeFromFavorite/resetPlayer/delMedia/delMedias`
+- provider 的每个 action 都打 `PROV|cmd <action>` 日志（实测收到：entryAlbum/loadMedia/notifyMediaPlayAction/downloadSubtitleFile）
+- **系统播放器模式的「退出即停」**：`app.js onHide` 在 autoStop 时调用 `$falcon.__onSysAutoStop()` →
+  `systemPlayback.control('pause')` + paused=true + status「已停止（退出即停）」+ 日志 `UI|sysautostop`
+- 实测：改后重跑「播放 → HOME」14:44 段 **SyntaxError 计数 0**（此前最后一次 14:41:25）
+
+---
+
 ## v1.5.0 — 2026-12-27
 
 **系统播放器（照 NetEaseMusic 的 systemMediaContract 移植）**

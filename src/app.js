@@ -40,6 +40,10 @@ class App extends $falcon.App {
       const p = $falcon.__player
       const autoStop = $falcon.__autoStop !== false
       console.warn('APP|onHide autoStop=' + autoStop + ' hasPlayer=' + !!p)
+      // 系统播放器模式：app.js 的 __player 为空，另外挂一个回调来暂停系统播放
+      try {
+        if (autoStop && typeof $falcon.__onSysAutoStop === 'function') $falcon.__onSysAutoStop()
+      } catch (e) {}
       if (autoStop && p) {
         // 先让页面把状态标记为「已停止」（manualStop/stopAt/paused），避免 end 回声被当成播完自动下一首
         try {

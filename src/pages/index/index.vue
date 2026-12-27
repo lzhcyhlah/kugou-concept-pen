@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.5.0 · 星夜</text>
+              <text class="sdesc">版本 v1.5.1 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.5.0</text>
+              <text class="about-dim">版本 v1.5.1</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.5.0 · 系统播放器（port NetEaseMusic systemMedia contract）</text>
+              <text class="about-txt">v1.5.1 · 系统播放器修复（官方 v2.20.0 对照：provider 动作 + 退出即停）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -511,7 +511,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.5.0'
+      if (this.page === 'about') return 'v1.5.1'
       return ''
     },
     initial() {
@@ -627,6 +627,15 @@ export default {
     this.curId = ''
     this.pollTimer = null
     this.loadDownloaded()
+    $falcon.__onSysAutoStop = () => {
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) {
+        this.resumeSec = this.sec
+        try { systemPlayback.control('pause').catch(() => {}) } catch (e) {}
+        this.paused = true
+        this.status = '已停止（退出即停）'
+        this.log('sysautostop', 'sec=' + this.sec)
+      }
+    }
     this.loadSettings().then(() => {
       this.ensureDlDir()
       if (TEST_AUTO) this.autoTest()
