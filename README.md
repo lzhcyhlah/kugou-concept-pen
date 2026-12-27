@@ -35,7 +35,7 @@
 包格式 `.amr`（appid `8001797098718178`，应用名「酷狗概念版」）。
 
 ```bash
-adb push kugou-concept-pen-v1.1.2.amr /tmp/app.amr
+adb push kugou-concept-pen-v1.2.0.amr /tmp/app.amr
 adb shell "miniapp_cli uninstall 8001797098718178"     # 首次安装可省略
 adb shell "miniapp_cli install /tmp/app.amr"
 adb shell "miniapp_cli start 8001797098718178"
@@ -51,7 +51,7 @@ adb shell "miniapp_cli start 8001797098718178"
 
 ```bash
 aiot-cli -q -p                      # 产物 8001797098718178.<x_y_z>.amr → .falcon_/
-python scripts/patch_amr.py 8001797098718178.1_1_2.amr out.amr
+python scripts/patch_amr.py 8001797098718178.1_2_0.amr out.amr
 ```
 
 `scripts/patch_amr.py` 会给 `manifest.json` 注入 `props.addDesktop`（按机型声明桌面可见），
@@ -154,6 +154,16 @@ sp.playFile(url, positionMs, rate, interruptPowerOff, reportPosition)  // → ta
 
 > 注意：`/userdisk/Music` 原权限 700 时下载 API 只建目录不落文件（无报错）；已通过 adb `chmod 777 /userdisk/Music`
 > 修复并验证下载成功（4,160,979 字节）。恢复出厂设置后可能需要重新 chmod。
+
+---
+
+## v1.2.0 改动
+
+- 侧栏去掉「发现」（首页已有榜单卡片），侧栏改 scroller 可滑动
+- 设置页每个选项加了说明小字，分组更清晰
+- 歌曲列表加「▶ 播放全部」
+- **新建歌单**：我的 →「＋ 新建歌单」→ 输入名称 → `POST gateway/cloudlist.service/v5/add_list`
+- **收藏到歌单**：播放页「收藏」→ 选歌单 → `POST gateway/cloudlist.service/v6/add_song`（listid 用数字 `it.listid`，不是 global_collection_id）
 
 ---
 

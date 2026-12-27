@@ -9,7 +9,8 @@
           <div class="tfill"></div>
           <div class="p-chip" @click="cycleRate"><text class="p-chip-t">{{ rate }}x</text></div>
           <div class="p-chip p-chip-m" @click="toggleDownload"><text class="p-chip-t">{{ dlLabel }}</text></div>
-          <div class="p-chip p-chip-m" @click="showQueue = !showQueue"><text class="p-chip-t">{{ showQueue ? '歌词' : '列表' }}</text></div>
+          <div class="p-chip p-chip-m" @click="toggleQueue"><text class="p-chip-t">{{ showQueue ? '歌词' : '列表' }}</text></div>
+          <div class="p-chip p-chip-m" @click="openSheetPicker"><text class="p-chip-t">收藏</text></div>
         </div>
         <text class="p-title">{{ curName || '未在播放' }}</text>
         <text class="p-sub">{{ paused ? '已暂停' : '正在播放' }}</text>
@@ -34,6 +35,17 @@
             </div>
           </scroller>
         </div>
+        <div v-else-if="showSheetPick" class="queue">
+          <div class="queue-head">
+            <text class="queue-title">加入歌单</text>
+          </div>
+          <scroller class="queue-list" :show-scrollbar="false">
+            <div v-for="(sh, i) in mySheets" :key="i" class="qrow" @click="addToSheet(sh)">
+              <text class="qidx">{{ i + 1 }}</text>
+              <text class="qname">{{ sh.name }}</text>
+            </div>
+          </scroller>
+        </div>
         <div v-else class="lyric-wrap">
           <text v-if="!lyricWindow.length" class="p-lyric">{{ playerLyric }}</text>
           <div v-else class="lyric-body">
@@ -48,21 +60,20 @@
     <!-- ===== 主壳：左栏 + 内容 ===== -->
     <div v-else class="shell" :style="{ width: layout.w + 'px', height: layout.h + 'px' }">
       <!-- 左栏 -->
-      <div class="rail" :style="{ width: layout.railW + 'px' }">
-        <div :class="page === 'home' ? 'rbtn rbtn-on' : 'rbtn'" @click="railTop">
-          <image class="rbtn-ico" :src="page === 'home' ? icons.note : icons.back" />
+      <scroller class="rail" :style="{ width: layout.railW + 'px' }" scroll-direction="vertical" :show-scrollbar="false">
+        <div class="rail-inner">
+          <div :class="page === 'home' ? 'rbtn rbtn-on' : 'rbtn'" @click="railTop">
+            <image class="rbtn-ico" :src="page === 'home' ? icons.note : icons.back" />
+          </div>
+          <div class="rfill"></div>
+          <div :class="page === 'mine' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('mine')">
+            <image class="rbtn-ico" :src="icons.user" />
+          </div>
+          <div :class="page === 'settings' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('settings')">
+            <image class="rbtn-ico" :src="icons.settings" />
+          </div>
         </div>
-        <div class="rfill"></div>
-        <div :class="page === 'ranks' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('ranks')">
-          <image class="rbtn-ico" :src="icons.disc3" />
-        </div>
-        <div :class="page === 'mine' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('mine')">
-          <image class="rbtn-ico" :src="icons.user" />
-        </div>
-        <div :class="page === 'settings' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('settings')">
-          <image class="rbtn-ico" :src="icons.settings" />
-        </div>
-      </div>
+      </scroller>
 
       <!-- 内容区 -->
       <div class="main">
@@ -114,13 +125,19 @@
         </div>
 
         <!-- 歌曲列表页 -->
-        <scroller v-else-if="page === 'songs'" :key="'sg' + listKey" class="list">
-          <div v-for="(it, i) in songs" :key="i" :class="i === curIndex ? 'srow srow-on' : 'srow'" @click="playRow(i)">
-            <text :class="i === curIndex ? 'sidx sidx-on' : 'sidx'">{{ i + 1 }}</text>
-            <text :class="i === curIndex ? 'sname sname-on' : 'sname'">{{ it.name }} · {{ it.singer }}</text>
+        <div v-else-if="page === 'songs'" class="songpage">
+          <div class="songbar">
+            <div class="songbar-btn" @click="playAll"><text class="songbar-t">▶ 播放全部</text></div>
+            <text class="songbar-n">{{ songs.length }} 首</text>
           </div>
-          <div v-if="!songs.length" class="sempty"><text class="sempty-t">暂无歌曲</text></div>
-        </scroller>
+          <scroller :key="'sg' + listKey" class="list">
+            <div v-for="(it, i) in songs" :key="i" :class="i === curIndex ? 'srow srow-on' : 'srow'" @click="playRow(i)">
+              <text :class="i === curIndex ? 'sidx sidx-on' : 'sidx'">{{ i + 1 }}</text>
+              <text :class="i === curIndex ? 'sname sname-on' : 'sname'">{{ it.name }} · {{ it.singer }}</text>
+            </div>
+            <div v-if="!songs.length" class="sempty"><text class="sempty-t">暂无歌曲</text></div>
+          </scroller>
+        </div>
 
         <!-- 推荐歌单列表页 -->
         <scroller v-else-if="page === 'sheets'" class="list">
@@ -161,7 +178,11 @@
               <div v-if="token" class="abtn abtn-main" @click="doClaim('day')"><text class="abtn-t">听歌领VIP</text></div>
               <div v-if="token" class="abtn abtn-main" @click="doClaim('ad')"><text class="abtn-t">看广告领VIP</text></div>
             </div>
-            <text class="mine-h">我的歌单</text>
+            <div class="mine-h">
+              <text class="mine-h-t">我的歌单 · {{ mySheets.length }}</text>
+              <div class="tfill"></div>
+              <div class="mine-new" @click="newPlaylist"><text class="mine-new-t">＋ 新建歌单</text></div>
+            </div>
             <scroller class="list mine-list">
               <div v-for="(it, i) in mySheets" :key="i" class="srow" @click="openSheet(it)">
                 <text class="sidx">{{ i + 1 }}</text>
@@ -177,19 +198,34 @@
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">播放设置</text>
             <div class="srow2" @click="toggleSetting('autoStop')">
-              <text class="sname">退出即停</text>
+              <div class="scol2">
+                <text class="sname">退出即停</text>
+                <text class="sdesc">离开应用时自动停止播放</text>
+              </div>
+              <div class="tfill"></div>
               <div :class="autoStop ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ autoStop ? '开' : '关' }}</text></div>
             </div>
             <div class="srow2" @click="toggleSetting('showLyric')">
-              <text class="sname">显示歌词</text>
+              <div class="scol2">
+                <text class="sname">显示歌词</text>
+                <text class="sdesc">播放页显示滚动歌词（需联网）</text>
+              </div>
+              <div class="tfill"></div>
               <div :class="showLyric ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ showLyric ? '开' : '关' }}</text></div>
             </div>
             <div class="srow2" @click="toggleSetting('sysPlayer')">
-              <text class="sname">系统播放器</text>
+              <div class="scol2">
+                <text class="sname">系统播放器</text>
+                <text class="sdesc">使用系统媒体服务（实验性）</text>
+              </div>
+              <div class="tfill"></div>
               <div :class="sysPlayer ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ sysPlayer ? '开' : '关' }}</text></div>
             </div>
             <div class="srow2" @click="cycleDownloadDir">
-              <text class="sname">下载目录</text>
+              <div class="scol2">
+                <text class="sname">下载目录</text>
+                <text class="sdesc">点击切换保存位置</text>
+              </div>
               <div class="tfill"></div>
               <text class="sval">{{ dlDirLabel }}</text>
             </div>
@@ -197,9 +233,9 @@
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.1.2 · 非官方客户端</text>
+            <text class="sline2">v1.2.0 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
-            <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
+            <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm</text>
           </div>
         </div>
       </div>
@@ -227,6 +263,8 @@ import {
   directSongUrl,
   directMySheets,
   downloadTo,
+  directCreatePlaylist,
+  directAddSongToPlaylist,
 } from '@/utils/kugou.js'
 import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
 import { ICON } from '@/utils/icons.js'
@@ -264,6 +302,8 @@ export default {
       rate: 1,
       paused: false,
       showQueue: false,
+      showSheetPick: false,
+      inputPurpose: 'search',
       downloadDir: '',
       downloaded: {},
       dlFiles: {},
@@ -316,7 +356,7 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.1.2'
+      return 'v1.2.0'
     },
     initial() {
       const n = this.nick || 'M'
@@ -400,8 +440,14 @@ export default {
       try {
         const r = JSON.parse(jsonData)
         if (r && r.editConfirmed) {
-          this.kw = String(r.text || '').replace(/\n/g, '').slice(0, 30)
-          this.doSearch()
+          const text = String(r.text || '').replace(/\n/g, '').slice(0, 30)
+          if (this.inputPurpose === 'newlist') {
+            this.inputPurpose = 'search'
+            if (text.trim()) this.createPlaylistNamed(text.trim())
+          } else {
+            this.kw = text
+            this.doSearch()
+          }
         }
       } catch (e) {
         this.log('edit-parse-err', String(e))
@@ -818,6 +864,89 @@ export default {
         this.log('mkdir-err', String(e))
       }
     },
+    toggleQueue() {
+      this.showQueue = !this.showQueue
+      this.showSheetPick = false
+    },
+    playAll() {
+      if (!this.songs.length) return
+      this.playRow(0)
+    },
+    newPlaylist() {
+      if (!this.token) {
+        this.status = '请先登录'
+        return
+      }
+      try {
+        const gm = getGlobalModule()
+        this.inputPurpose = 'newlist'
+        this.inputTaskUuid = gm.startTextEdit(
+          JSON.stringify({
+            text: '',
+            placeholder: '歌单名称',
+            autofocus: true,
+            maxlength: 30,
+            inputType: 'ZhCNPreferred',
+            enterButtonText: '创建',
+          })
+        )
+        this.log('ime-newlist', 'uuid=' + this.inputTaskUuid)
+      } catch (e) {
+        this.status = '输入法不可用'
+        this.log('ime-err', String(e))
+      }
+    },
+    async createPlaylistNamed(name) {
+      this.status = '创建歌单…'
+      try {
+        const r = await directCreatePlaylist(name, this.token, this.userId)
+        const ok = !!(r && (r.status === 1 || r.errcode === 0 || r.error_code === 0))
+        this.log('newlist', JSON.stringify(r).slice(0, 140))
+        if (ok) {
+          this.status = '已创建：' + name
+          this.loadMySheets()
+        } else {
+          this.status = '创建失败：' + (r ? (r.errmsg || r.error_msg || r.error_code || r.status) : '无响应')
+        }
+      } catch (e) {
+        this.status = '创建失败'
+        this.log('newlist-err', String(e))
+      }
+    },
+    async openSheetPicker() {
+      if (!this.token) {
+        this.status = '请先登录'
+        return
+      }
+      this.showQueue = false
+      if (!this.mySheets.length) await this.loadMySheets()
+      if (!this.mySheets.length) {
+        this.status = '还没有歌单，去「我的」新建'
+        return
+      }
+      this.showSheetPick = true
+      this.log('sheetpick', 'n=' + this.mySheets.length)
+    },
+    async addToSheet(sh) {
+      const it = this.songs[this.curIndex]
+      if (!it) return
+      if (!it.hash) {
+        this.status = '这首歌缺少 hash，不能收藏'
+        return
+      }
+      this.status = '正在加入「' + sh.name + '」…'
+      try {
+        const lid = sh.listid !== undefined && sh.listid !== '' ? sh.listid : sh.id
+        const r = await directAddSongToPlaylist(lid, { name: it.name, hash: it.hash, albumId: it.albumId, aaId: it.aaId }, this.token, this.userId)
+        const ok = !!(r && (r.status === 1 || r.errcode === 0 || r.error_code === 0))
+        this.log('addsong', JSON.stringify(r).slice(0, 140))
+        this.status = ok ? '已加入：' + sh.name : '加入失败'
+        if (ok) this.showSheetPick = false
+      } catch (e) {
+        this.status = '加入失败'
+        this.log('addsheet-err', String(e))
+      }
+    },
     toggleDownload() {
       const it = this.songs[this.curIndex]
       if (!it) {
@@ -946,6 +1075,7 @@ export default {
     openKeyboard() {
       try {
         const gm = getGlobalModule()
+        this.inputPurpose = 'search'
         this.inputTaskUuid = gm.startTextEdit(
           JSON.stringify({
             text: this.kw || '',
@@ -1146,13 +1276,17 @@ export default {
 
 /* ---------- 左栏 ---------- */
 .rail {
+  height: 100vh;
+  flex: none;
+}
+.rail-inner {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 25vh;
   height: 100vh;
   padding-top: 3.33vh;
   padding-bottom: 3.33vh;
-  flex: none;
 }
 .rbtn {
   width: 20vh;
@@ -1518,6 +1652,66 @@ export default {
   font-size: 5vh;
   color: #888890;
   margin-top: 1.25vh;
+}
+.scol2 {
+  display: flex;
+  flex-direction: column;
+}
+.sdesc {
+  font-size: 4.17vh;
+  color: #6f7078;
+  margin-top: 0.42vh;
+}
+.sh {
+  color: #66CCFF;
+}
+.mine-h-t {
+  font-size: 5.42vh;
+  color: #888890;
+}
+.mine-new {
+  height: 8.33vh;
+  padding-left: 2.92vh;
+  padding-right: 2.92vh;
+  background-color: #2f6bff;
+  border-radius: 4.17vh;
+  align-items: center;
+  justify-content: center;
+}
+.mine-new-t {
+  font-size: 4.58vh;
+  color: #ffffff;
+}
+.songpage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.songbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 9.17vh;
+  padding-left: 1.67vh;
+  flex: none;
+}
+.songbar-btn {
+  height: 7.5vh;
+  padding-left: 2.5vh;
+  padding-right: 2.5vh;
+  background-color: #2f6bff;
+  border-radius: 3.75vh;
+  align-items: center;
+  justify-content: center;
+}
+.songbar-t {
+  font-size: 4.58vh;
+  color: #ffffff;
+}
+.songbar-n {
+  font-size: 4.58vh;
+  color: #888890;
+  margin-left: 2.5vh;
 }
 
 /* ---------- 播放页 ---------- */

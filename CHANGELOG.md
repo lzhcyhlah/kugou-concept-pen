@@ -1,5 +1,39 @@
 # 更新日志
 
+## v1.2.0 — 2026-12-27
+
+### UI
+
+- **侧栏去掉「发现」按钮**（首页已有「音乐榜单」卡片）；侧栏改为 `<scroller>` 可滑动（内容包在 `.rail-inner` 里）
+- **设置页 UI 优化**：每个设置项改为「标题 + 灰色说明小字」，卡片标题用强调蓝；
+  新增 `.scol2` / `.sdesc` 样式（退出即停/显示歌词/系统播放器/下载目录 都有说明）
+- 歌曲列表页顶部新增 **「▶ 播放全部」** 按钮 + 曲目数
+
+### 歌单功能（新）
+
+- **新建歌单**：我的 → 「＋ 新建歌单」→ 系统输入法输入名称 → 直连 `POST gateway/cloudlist.service/v5/add_list`
+  - body: `{userid, token, total_ver:0, name, type:0, source:1, is_pri:0, from_shupinmv:0}`（pair 技巧）
+  - query: `last_time, last_area:'gztx', userid, token` + 默认参数
+  - 成功后 `loadMySheets()` 刷新列表
+- **收藏到歌单**：播放页顶部「收藏」chip → 右侧显示「加入歌单」面板（mySheets 列表）→ 点某个歌单
+  → `POST gateway/cloudlist.service/v6/add_song`
+  - body: `{userid, token, listid, list_ver:0, type:0, slow_upload:1, scene:'false;null', data:[{number:1,name,hash,size:0,sort:0,timelen:0,bitrate:0,album_id,mixsongid}]}`
+  - ⚠️ **listid 必须是数字字段**（`it.listid`，如 6），传 `global_collection_id`（collection_3_…）会报 `error_code 30203`
+  - mySheets 映射补上 `listid` / `gid` 字段
+
+### 真机实测
+
+```
+PL|create|{"data":{"info":{"list_create_listid":6,"list_create_gid":"collection_3_2155183109_6_0",...}}}
+UI|newlist|… → 歌单列表出现「词典笔测试歌单」id=collection_3_2155183109_6_0 listid=6
+PL|addsong|{"status":1,"data":{"listid":6,...}}   ← 用数字 listid=6 成功
+UI|p5|status=已加入：词典笔测试歌单
+```
+
+> 测试期间在账号里创建了歌单「词典笔测试歌单」(listid 6) 并加了 1 首歌，可在酷狗 App 里删除。
+
+---
+
 ## v1.1.2 — 2026-12-27
 
 - **默认下载目录改为 `/userdisk/Music/KuGou`**（应用启动时 `ensureDlDir()` 自动创建）

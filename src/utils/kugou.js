@@ -768,7 +768,7 @@ export async function directMySheets(token, userid) {
     const id = it.global_collection_id || it.listid || it.specialid
     const name = it.name || it.listname || it.specialname
     if (!id || !name) continue
-    out.push({ id: id, name: name, count: it.songcount || it.count || 0 })
+    out.push({ id: id, name: name, count: it.songcount || it.count || 0, listid: it.listid || it.specialid || '', gid: it.global_collection_id || '' })
   }
   return out
 }
@@ -816,4 +816,28 @@ export async function downloadTo(url, path) {
     console.warn('DL|err|' + String(e).slice(0, 120))
     return null
   }
+}
+
+
+/** 直连：新建歌单（cloudlist v5 add_list，type 0） */
+export async function directCreatePlaylist(name, token, userid) {
+  const uid = String(userid)
+  const pr = pairOf({ userid: uid, token: token, total_ver: 0, name: name, type: 0, source: 1, is_pri: 0, from_shupinmv: 0 })
+  const p = liteParams({ last_time: Math.floor(Date.now() / 1000), last_area: 'gztx', userid: uid, token: token })
+  p.signature = liteSign(p, pr.body)
+  const j = await request('https://gateway.kugou.com/cloudlist.service/v5/add_list?' + qs(p), 'POST', liteHeaders(null, p.clienttime), pr.data)
+  console.warn('PL|create|' + JSON.stringify(j).slice(0, 160))
+  return j
+}
+
+/** 直连：向歌单添加歌曲（cloudlist v6 add_song） */
+export async function directAddSongToPlaylist(listid, song, token, userid) {
+  const uid = String(userid)
+  const data = [{ number: 1, name: song.name || '', hash: String(song.hash || ''), size: 0, sort: 0, timelen: 0, bitrate: 0, album_id: Number(song.albumId || 0), mixsongid: Number(song.aaId || 0) }]
+  const pr = pairOf({ userid: uid, token: token, listid: listid, list_ver: 0, type: 0, slow_upload: 1, scene: 'false;null', data: data })
+  const p = liteParams({ last_time: Math.floor(Date.now() / 1000), last_area: 'gztx', userid: uid, token: token })
+  p.signature = liteSign(p, pr.body)
+  const j = await request('https://gateway.kugou.com/cloudlist.service/v6/add_song?' + qs(p), 'POST', liteHeaders(null, p.clienttime), pr.data)
+  console.warn('PL|addsong|' + JSON.stringify(j).slice(0, 160))
+  return j
 }
