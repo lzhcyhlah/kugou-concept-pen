@@ -1,7 +1,7 @@
 {
   "name": "kugou_concept",
   "appid": "8001797098718178",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "酷狗音乐概念版（词典笔移植）",
   "quickjs": {
     "version": "20200705",

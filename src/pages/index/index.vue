@@ -66,10 +66,13 @@
             <image class="rbtn-ico" :src="page === 'home' ? icons.note : icons.back" />
           </div>
           <div class="rfill"></div>
+          <div :class="page === 'queue' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('queue')">
+            <image class="rbtn-ico" :src="icons.queue" />
+          </div>
           <div :class="page === 'mine' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('mine')">
             <image class="rbtn-ico" :src="icons.user" />
           </div>
-          <div :class="page === 'settings' ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('settings')">
+          <div :class="inSettings ? 'rbtn rbtn-on' : 'rbtn'" @click="switchPage('settings')">
             <image class="rbtn-ico" :src="icons.settings" />
           </div>
         </div>
@@ -194,7 +197,55 @@
         </div>
 
         <!-- 设置 -->
-        <div v-else class="settings">
+        <!-- 播放列表（队列） -->
+        <div v-else-if="page === 'queue'" class="setpage">
+          <div class="queuehead2">
+            <text class="queue-title">播放列表 · {{ songs.length }} 首</text>
+            <div class="tfill"></div>
+            <div v-if="songs.length" class="songbar-btn" @click="playAll"><text class="songbar-t">▶ 播放全部</text></div>
+          </div>
+          <scroller class="list">
+            <div v-for="(it, i) in songs" :key="i" :class="i === curIndex ? 'qrow qrow-on' : 'qrow'" @click="playRow(i)">
+              <text class="qidx">{{ i + 1 }}</text>
+              <text class="qname">{{ it.name }}</text>
+            </div>
+            <div v-if="!songs.length" class="sempty"><text class="sempty-t">播放列表为空，去首页挑首歌吧</text></div>
+          </scroller>
+        </div>
+
+        <!-- 设置菜单 -->
+        <div v-else-if="page === 'settings'" class="setmenu">
+          <div class="setrow" @click="switchPage('setplay')">
+            <image class="setrow-ico" :src="icons.settings" />
+            <div class="scol2">
+              <text class="setrow-t">播放设置</text>
+              <text class="sdesc">退出即停 · 显示歌词 · 系统播放器</text>
+            </div>
+            <div class="tfill"></div>
+            <text class="setrow-arrow">›</text>
+          </div>
+          <div class="setrow" @click="switchPage('setdl')">
+            <image class="setrow-ico" :src="icons.download" />
+            <div class="scol2">
+              <text class="setrow-t">下载目录</text>
+              <text class="sdesc">{{ dlDir }}</text>
+            </div>
+            <div class="tfill"></div>
+            <text class="setrow-arrow">›</text>
+          </div>
+          <div class="setrow" @click="switchPage('about')">
+            <image class="setrow-ico" :src="icons.note" />
+            <div class="scol2">
+              <text class="setrow-t">关于</text>
+              <text class="sdesc">版本 v1.2.1 · 星夜</text>
+            </div>
+            <div class="tfill"></div>
+            <text class="setrow-arrow">›</text>
+          </div>
+        </div>
+
+        <!-- 播放设置 -->
+        <div v-else-if="page === 'setplay'" class="settings">
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">播放设置</text>
             <div class="srow2" @click="toggleSetting('autoStop')">
@@ -221,23 +272,36 @@
               <div class="tfill"></div>
               <div :class="sysPlayer ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ sysPlayer ? '开' : '关' }}</text></div>
             </div>
+          </div>
+        </div>
+
+        <!-- 下载目录 -->
+        <div v-else-if="page === 'setdl'" class="settings">
+          <div class="scol" :style="{ width: layout.setCol + 'px' }">
+            <text class="sh">下载目录</text>
             <div class="srow2" @click="cycleDownloadDir">
               <div class="scol2">
-                <text class="sname">下载目录</text>
-                <text class="sdesc">点击切换保存位置</text>
+                <text class="sname">{{ dlDirLabel }}</text>
+                <text class="sdesc">{{ dlDir }}</text>
               </div>
               <div class="tfill"></div>
-              <text class="sval">{{ dlDirLabel }}</text>
+              <div class="sw"><text class="sw-t">切换</text></div>
             </div>
+            <text class="sdesc">点「切换」轮换：Music/KuGou（默认）→ /userdisk/Download → 应用数据</text>
           </div>
+        </div>
+
+        <!-- 关于 -->
+        <div v-else-if="page === 'about'" class="settings">
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.2.0 · 非官方客户端</text>
+            <text class="sline2">v1.2.1 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
             <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm</text>
           </div>
         </div>
+
       </div>
     </div>
   </div>
@@ -342,12 +406,20 @@ export default {
         searchW: Math.round(c * 0.15),
       }
     },
+    inSettings() {
+      return ['settings', 'setplay', 'setdl', 'about'].indexOf(this.page) >= 0
+    },
     pageTitle() {
       if (this.page === 'home') return '酷狗概念版'
       if (this.page === 'songs') return this.songsTitle || '歌曲'
       if (this.page === 'sheets') return '推荐歌单'
       if (this.page === 'ranks') return '音乐榜单'
       if (this.page === 'mine') return '我的'
+      if (this.page === 'queue') return '播放列表'
+      if (this.page === 'settings') return '设置'
+      if (this.page === 'setplay') return '播放设置'
+      if (this.page === 'setdl') return '下载目录'
+      if (this.page === 'about') return '关于'
       return '设置'
     },
     pageSub() {
@@ -356,7 +428,9 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.2.0'
+      if (this.page === 'queue') return this.songs.length + ' 首'
+      if (this.page === 'about') return 'v1.2.1'
+      return ''
     },
     initial() {
       const n = this.nick || 'M'
@@ -500,6 +574,7 @@ export default {
     },
     goBack() {
       if (this.page === 'songs') this.page = this.songsFrom || 'home'
+      else if (this.page === 'setplay' || this.page === 'setdl' || this.page === 'about') this.page = 'settings'
       else this.page = 'home'
     },
     openPlayer() {
@@ -1600,6 +1675,52 @@ export default {
 }
 
 /* ---------- 设置 ---------- */
+.setpage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-left: 0.83vh;
+  padding-right: 3.33vh;
+}
+.queuehead2 {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 9vh;
+  flex: none;
+}
+.setmenu {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-left: 0.83vh;
+  padding-right: 3.33vh;
+  padding-top: 0.83vh;
+}
+.setrow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 18.75vh;
+  margin-bottom: 2.08vh;
+  padding-left: 5vh;
+  padding-right: 5vh;
+  background-color: #1a1b1f;
+  border-radius: 5vh;
+}
+.setrow-ico {
+  width: 7.5vh;
+  height: 7.5vh;
+  margin-right: 3.33vh;
+}
+.setrow-t {
+  font-size: 6.25vh;
+  color: #ffffff;
+}
+.setrow-arrow {
+  font-size: 8.33vh;
+  color: #888890;
+}
 .settings {
   display: flex;
   flex-direction: row;
