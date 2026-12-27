@@ -1,5 +1,30 @@
 # 更新日志
 
+## v1.6.1 — 2026-12-27
+
+**核对官方网易云音乐 v2.20.0（8001649731775833）bytecode 后修正 v1.6.0 的两处错误**：
+
+- 官方 `mediaPlayerManager` / 整个 2.20.0 包里**搜不到 seek/position** → 该协议没有 seek 能力；
+  v1.6.0 的 `control('seekPosition', {position:ms})` 是无效命令（seek 后出现 `JSON.parse(undefined)` SyntaxError）
+  → **sysPlayer 模式下禁用 seekBy / 点歌词定位**，提示「系统播放器不支持定位」
+- 官方 provider 字节码里 **没有 `next` 这个 action**（0 次出现；只有 previous/loadMedia/loadFirstMedia/loadLastMedia/loadMore/random…）；
+  系统收到 `playNext` 后只做了 doPause→stop，没回调 provider → v1.6.0 的 `control('playNext')` 不生效
+  → v1.6.1 改回：`next()/prev()` 仍走 `playRow(i, true)` → 再 `systemPlayback.play(全队列, i, url)`（重新 playAlbum，官方也用这个）
+- 保留：全队列 handoff（20 首）、provider loadMedia 时 directSongUrl 现场解析、进度轮询 getCurrentPos + getCurrentMedia 同步 curIndex
+
+### 真机实测（14:59）
+
+```
+UI|s1|sec=2 idx=0 name=你想要的 album=my5i02fq-1
+UI|s2|next() → SYS|playAlbum accepted true → UI|sysplay|ok 麻雀
+PROV|loadMedia at=1 麻雀
+UI|s3|sec=2 idx=1 name=麻雀 album=my5i05ox-2       ← next 成功、进度在走
+```
+
+（seek 已禁用，不再触发 SyntaxError）
+
+---
+
 ## v1.6.0 — 2026-12-27
 
 **开启系统播放器 → 整条播放走官方逻辑；关闭 → 自己的 SoundPlayer**（只改 sysPlayer 分支）
