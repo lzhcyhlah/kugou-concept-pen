@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.6.1 · 星夜</text>
+              <text class="sdesc">版本 v1.6.2 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.6.1</text>
+              <text class="about-dim">版本 v1.6.2</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.6.1 · 校对官方 2.20.0：无 seek；next 改回 playAlbum 新索引</text>
+              <text class="about-txt">v1.6.2 · sysPlayer 开时不再启动自己的 SoundPlayer（去掉回退）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -511,7 +511,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.6.1'
+      if (this.page === 'about') return 'v1.6.2'
       return ''
     },
     initial() {
@@ -886,7 +886,8 @@ export default {
           return
         } catch (e) {
           this.log('sysplay-err', String(e))
-          this.status = '系统播放器失败，回退'
+          this.status = '系统播放器失败'
+          return
         }
       }
       try {
@@ -957,7 +958,14 @@ export default {
           return
         }
         this.sysPlayer = !this.sysPlayer
-        if (!this.sysPlayer) {
+        if (this.sysPlayer) {
+          // 关掉我们自己的 SoundPlayer（如果它在响），之后只走系统
+          if (this.player) {
+            try { this.player.quickStop() } catch (e) {}
+            try { this.player.stop() } catch (e) {}
+          }
+          this.paused = true
+        } else {
           systemPlayback.control('resetPlayer').catch(() => {})
         }
         this.status = '系统播放器：' + (this.sysPlayer ? '开' : '关')
@@ -1004,16 +1012,25 @@ export default {
       }
     },
     pauseOrResume() {
-      if (this.sysPlayer && systemPlayback.getAlbumKey()) {
-        if (!this.paused) {
-          systemPlayback.control('pause').catch(() => {})
-          this.resumeSec = this.sec
-          this.paused = true
-          this.status = '已暂停'
-        } else {
-          systemPlayback.control('play').catch(() => {})
+      if (this.sysPlayer) {
+        // sysPlayer 开：只走系统。绝不再落回 SoundPlayer
+        if (systemPlayback.getAlbumKey()) {
+          if (!this.paused) {
+            systemPlayback.control('pause').catch(() => {})
+            this.resumeSec = this.sec
+            this.paused = true
+            this.status = '已暂停'
+          } else {
+            systemPlayback.control('play').catch(() => {})
+            this.paused = false
+            this.status = '播放中'
+          }
+        } else if (this.curUrl && this.songs.length) {
+          // 例如重启恢复后还没 playAlbum：重新交给系统
           this.paused = false
-          this.status = '播放中'
+          this.playRow(this.curIndex >= 0 ? this.curIndex : 0, true)
+        } else {
+          this.status = '还没播'
         }
         return
       }
@@ -1490,6 +1507,7 @@ export default {
       }
     },
     async initLastPlay() {
+      if (this.sysPlayer) return
       await this.loadLastPlay()
       if (!this.lastSong) return
       try {

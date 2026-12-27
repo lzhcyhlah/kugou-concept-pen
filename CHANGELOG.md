@@ -1,5 +1,26 @@
 # 更新日志
 
+## v1.6.2 — 2026-12-27
+
+**修复：开启系统播放器后仍会启动我们自己的 SoundPlayer** —— sysPlayer 开时所有路径都不再碰 SoundPlayer：
+
+- `playRow` 的 sys 分支：`systemPlayback.play` 抛错后原来会 **catch → 继续走 SoundPlayer**（`系统播放器失败，回退`）
+  → 现在 catch 里直接 `return`，状态「系统播放器失败」，不再回退
+- `pauseOrResume`：原来 sys 分支条件 `sysPlayer && getAlbumKey()`，**重启后 albumKey 为空**（v1.4.0 恢复的
+  curUrl/curIndex 还在）会落到 SoundPlayer 的 `startAt` → 现在 `if (this.sysPlayer)` 一律只走系统：
+  有 albumKey → control pause/play；没有但有 curUrl → `playRow(curIndex, true)` 重新 handoff 给系统
+- `initLastPlay()`：sysPlayer 开时直接 return（之前它会 `ensurePlayer()` + 订阅 SoundPlayer 事件 →
+  等于把我们播放器的实例与事件链又接上）
+- `toggleSetting('sysPlayer')` 开时：如果自己的 SoundPlayer 正在响，先 `quickStop()`+`stop()` 并 paused=true
+- 其余：`seekBy / seekToLine / cycleRate` 在 sys 模式早已改为提示不支持的 return（v1.6.1）
+
+> ⚠ 本版构建时**设备掉线**（adb devices 空），未做真机验证、未安装到笔（笔上是 v1.6.1）。
+> 你说的「还是会启动我们的播放器」我推断命中上面某条（最可能是 playAlbum 失败后的 fallback 或重启恢复后
+> pauseOrResume 落入 SoundPlayer）；如果装上后还有，请给我那段时间的日志里 `UI|sysplay` / `UI|sysplay-err` /
+> `UI|play|` 行。
+
+---
+
 ## v1.6.1 — 2026-12-27
 
 **核对官方网易云音乐 v2.20.0（8001649731775833）bytecode 后修正 v1.6.0 的两处错误**：
