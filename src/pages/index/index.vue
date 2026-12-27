@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.3.4 · 星夜</text>
+              <text class="sdesc">版本 v1.4.0 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.3.4</text>
+              <text class="about-dim">版本 v1.4.0</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.3.4 · 点正在播放的歌不重播（打开/续播）</text>
+              <text class="about-txt">v1.4.0 · 启动检测上次播放（persist pl + SoundPlayer 事件探测）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -433,6 +433,8 @@ export default {
       rate: 1,
       paused: false,
       showQueue: false,
+      lastSong: null,
+      detect: null,
       lyricShift: 0,
       lyricManual: false,
       lyrDragging: false,
@@ -508,7 +510,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.3.4'
+      if (this.page === 'about') return 'v1.4.0'
       return ''
     },
     initial() {
@@ -628,7 +630,11 @@ export default {
       this.ensureDlDir()
       if (TEST_AUTO) this.autoTest()
       else this.loadDiscover()
+      this.initLastPlay()
     })
+    setInterval(() => {
+      if (this.curUrl && this.curIndex >= 0) this.savePlayState()
+    }, 8000)
   },
   watch: {
     lyricIndex() {
@@ -852,6 +858,7 @@ export default {
         this.log('play', i + ' ' + it.name)
         this.playerOpen = true
         this.status = '播放中'
+        this.savePlayState()
         if (this.showLyric) this.loadLyric(it)
         if (this.sysPlayer) this.pushSystemMedia()
       } catch (e) {
@@ -958,6 +965,7 @@ export default {
         try { this.player.quickStop() } catch (e) {}
         this.paused = true
         this.status = '已暂停'
+        this.savePlayState()
         return
       }
       this.paused = false
@@ -965,6 +973,7 @@ export default {
       this.startAt(this.resumeSec || 0)
       this.status = '播放中'
       this.log('resume', 'from=' + (this.resumeSec || 0))
+      this.savePlayState()
     },
     seekBy(deltaSec) {
       if (!this.player || !this.curUrl) return
@@ -1382,11 +1391,81 @@ export default {
         this.paused = true
       }
     },
+    savePlayState() {
+      try {
+        if (!this.curUrl && !this.curName) return
+        const it = this.songs[this.curIndex] || this.lastSong || {}
+        const st = { h: String(it.hash || ''), a: String(it.aaId || ''), b: String(it.albumId || ''), s: Math.floor(this.sec || 0), d: Math.floor(this.duration || 0), r: Number(this.rate) || 1, p: this.paused ? 1 : 0 }
+        persistSave($dataDir, st, 'pl')
+        persistSave($dataDir, { n: String(this.curName || it.name || '') }, 'pn')
+      } catch (e) {}
+    },
+    async loadLastPlay() {
+      try {
+        const st = await persistLoad($dataDir, 'pl')
+        if (!st || (!st.h && !st.a)) return
+        const nm = await persistLoad($dataDir, 'pn')
+        this.lastSong = { name: (nm && nm.n) || '上次播放', hash: st.h || '', aaId: st.a || '', albumId: st.b || '', singer: '' }
+        this.curName = this.lastSong.name
+        this.sec = st.s || 0
+        this.resumeSec = this.sec
+        this.duration = st.d || 0
+        this.rate = st.r || 1
+        this.paused = true
+        this.log('plload', JSON.stringify(st).slice(0, 100))
+      } catch (e) {
+        this.log('plload-err', String(e))
+      }
+    },
+    async initLastPlay() {
+      await this.loadLastPlay()
+      if (!this.lastSong) return
+      try {
+        this.ensurePlayer()
+        this.detect = { id: '', ms: 0 }
+        setTimeout(() => this.finishDetect(), 1800)
+      } catch (e) {
+        this.log('pldetect-err', String(e))
+      }
+    },
+    async finishDetect() {
+      const d = this.detect
+      this.detect = null
+      if (!this.lastSong) return
+      this.songs = [this.lastSong]
+      this.curIndex = 0
+      const playing = !!(d && d.id)
+      if (playing) {
+        this.curId = String(d.id)
+        this.sec = Math.floor((Number(d.ms) || 0) / 1000)
+        this.paused = false
+        this.status = '正在播放 · ' + this.curName
+      } else {
+        this.paused = true
+        this.curId = ''
+        this.status = '上次播放已停止'
+      }
+      this.log('pldetect', (playing ? 'playing' : 'idle') + ' sec=' + this.sec)
+      try {
+        const info = await directSongUrl(this.lastSong.aaId, this.lastSong.albumId, this.lastSong.hash, this.userId, this.token)
+        if (info && info.url) {
+          this.curUrl = info.url
+          if (info.hash) this.lastSong.hash = info.hash
+          if (this.showLyric) this.loadLyric(this.lastSong)
+        }
+      } catch (e) {}
+      this.savePlayState()
+    },
     ensurePlayer() {
       if (this.player) return this.player
       const { SoundPlayer } = require('soundPlayer')
       const p = new SoundPlayer()
       p.mediaPlayerPositionChanged.on((id, ms) => {
+        if (this.detect) {
+          if (id) this.detect.id = String(id)
+          this.detect.ms = Number(ms) || 0
+          return
+        }
         if (id && this.curId && String(id) !== String(this.curId)) return
         const v = Number(ms)
         if (!isFinite(v) || v < 0) return
@@ -1395,12 +1474,14 @@ export default {
         this.sec = s
       })
       p.mediaPlayerDurationChanged.on((id, ms) => {
+        if (this.detect) return
         if (id && this.curId && String(id) !== String(this.curId)) return
         const v = Math.round(Number(ms) || 0)
         if (!(v > 0)) return
         this.duration = Math.floor(v / 1000)
       })
       p.mediaPlayerEndChanged.on((id) => {
+        if (this.detect) return
         // quickStop/stop 的回声（约 2.5s 内）不算播完
         if (this.stopAt && Date.now() - this.stopAt < 2500) return
         if (id && this.curId && String(id) !== String(this.curId)) return
@@ -1418,6 +1499,7 @@ export default {
         if (!this.paused) this.status = '已停止（退出即停）'
         this.paused = true
         this.log('autostop', 'sec=' + this.sec)
+        this.savePlayState()
       }
       return p
     },

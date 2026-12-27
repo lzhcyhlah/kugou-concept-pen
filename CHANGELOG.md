@@ -1,5 +1,39 @@
 # 更新日志
 
+## v1.4.0 — 2026-12-27
+
+**启动时检测「目前是否在播放」**
+
+- 实测 SoundPlayer 只有播放方法（stop/play/playFile/playTts/playOnlineAudio/quickStop/…），**没有状态 getter**；
+  `$falcon.jsapi` 16 个 key 也没有 audio/media/player 状态 API → 只能自己记 + 用系统广播事件探测
+- **保存状态** `savePlayState()`：
+  - `pl` 命名空间(小)：`{h:hash, a:aaId, b:albumId, s:sec, d:duration, r:rate, p:paused}`（≤117 chars）
+  - `pn` 命名空间：`{n:curName}`（歌名单独存，避免超长度）
+  - 调用点：playRow 成功、pauseOrResume、onAutoStopCb，以及 mounted 里每 8s 一次（仅 curUrl 且 curIndex>=0）
+- **启动恢复/检测** `initLastPlay()`：
+  - `loadLastPlay()` 读 pl/pn → curName/sec/duration/rate + paused=true（先假设停了）
+  - `ensurePlayer()` 订阅事件 → 设 `detect={id:'',ms:0}`，等 1800ms
+  - 期间 position 事件到来 → 记 id/ms（事件是系统广播，`detect` 期间 duration/end 事件忽略）
+  - `finishDetect()`：有 id → **正在播放**：采纳 curId、sec=ms/1000、paused=false、status「正在播放 · 歌名」；
+    没 id → paused=true、status「上次播放已停止」
+  - 两种都 `songs=[lastSong]; curIndex=0`，并 `directSongUrl` 取回 curUrl（+showLyric 时 loadLyric）→ 点播放可从 resumeSec 继续
+- 事件处理器在 `detect` 期间不覆盖恢复的 sec
+
+### 真机实测（2026-12-27，kill -9 miniapp 后重新 start）
+
+```
+（在播）UI|plload|{"h":"37A8…","a":"32218352","b":"979856","s":14,"d":239,"r":1,"p":0}
+　　　　UI|pldetect|playing sec=55
+　　　　UI|r2|last=青花瓷 sec=57 paused=false status=正在播放 · 青花瓷 songs=1 curUrl=true
+（暂停后）UI|plload|{"h":"7771…","s":5,"d":220,"r":1,"p":1}
+　　　　UI|pldetect|idle sec=5
+　　　　UI|r2|last=成全 sec=5 paused=true status=上次播放已停止 songs=1 curUrl=true
+```
+
+> 注意：kill -9 后第一次 `miniapp_cli start` 页面没被拉起（日志里只有系统 control 请求）；要再 `debugApp` + `start` 一次才加载页面。
+
+---
+
 ## v1.3.4 — 2026-12-27
 
 **点「正在播放」的那首歌不从头重播**
