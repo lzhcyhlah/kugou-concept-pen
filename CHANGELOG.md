@@ -1,5 +1,32 @@
 # 更新日志
 
+## v1.6.3 — 2026-12-27
+
+**系统播放器开 → 弹出的是系统播放器 UI（不再弹我们应用内的播放页）**
+
+- 官方 2.20.0 `mediaPlayerManager` 有 `showMediaPlayer / showPlayerGuide` 命令 → 新增
+  `systemPlayback.showMediaPlayer()`（`sendCommand('showMediaPlayer', {})`）
+- sys 模式下 `playRow` 成功后不再 `this.playerOpen = true`，改调 `showMediaPlayer()`（日志 `UI|sysshow|showMediaPlayer`）
+- `openPlayer()`（首页「正在播放」卡片）与「点正在播的那首」（play-same 分支）在 sys 模式也改为 `showMediaPlayer()`
+- 副作用处理：`showMediaPlayer` 会让系统播放器 App 成为前台（日志 topAppId → 8001650599023931）→ 我们收到
+  `onHide` → v1.5.1 的 sysautostop 会把播放 pause 掉（s1 sec=0）
+  → `showMediaPlayer()` 记 `openedAt`，`__onSysAutoStop` 在 3s 内跳过（日志 `UI|sysautostop-skip`）
+- 普通（关闭 sysPlayer）模式完全不变：`playerOpen = true` 仍弹我们自己的播放页
+
+### 真机实测（15:10）
+
+```
+SYS|playAlbum accepted true → UI|sysplay|ok 我要找到你 → UI|sysshow|showMediaPlayer
+（无 sysautostop；topAppId → 8001650599023931 系统播放器）
+UI|s1|sec=2 idx=0 name=我要找到你 album=my5ieex6-1 playerOpen=false
+截图：系统播放器界面（标题「我只在乎你」/字幕区「当前内容无字幕」）
+```
+
+（注：打开系统播放器 UI 后日志里还出现过一次 `SyntaxError: unexpected token 'undefined'`（系统侧
+mediaPlayerManager），尚不确定是否与我们的数据有关，下次再查。）
+
+---
+
 ## v1.6.2 — 2026-12-27
 
 **修复：开启系统播放器后仍会启动我们自己的 SoundPlayer** —— sysPlayer 开时所有路径都不再碰 SoundPlayer：

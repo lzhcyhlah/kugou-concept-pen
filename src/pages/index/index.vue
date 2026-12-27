@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="app" :style="{ width: layout.w + 'px', height: layout.h + 'px' }">
     <!-- ===== 播放页（全屏，左右分栏） ===== -->
     <div v-if="playerOpen" class="player" :style="{ width: layout.w + 'px', height: layout.h + 'px' }">
@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.6.2 · 星夜</text>
+              <text class="sdesc">版本 v1.6.3 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.6.2</text>
+              <text class="about-dim">版本 v1.6.3</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.6.2 · sysPlayer 开时不再启动自己的 SoundPlayer（去掉回退）</text>
+              <text class="about-txt">v1.6.3 · sysPlayer 模式改用系统播放器 UI（showMediaPlayer）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -511,7 +511,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.6.2'
+      if (this.page === 'about') return 'v1.6.3'
       return ''
     },
     initial() {
@@ -629,6 +629,11 @@ export default {
     this.loadDownloaded()
     $falcon.__onSysAutoStop = () => {
       if (this.sysPlayer && systemPlayback.getAlbumKey()) {
+        // 刚调用 showMediaPlayer 打开系统播放器 UI 会导致 onHide —— 不算「退出」，不能停
+        if (systemPlayback.openedAt && Date.now() - systemPlayback.openedAt < 3000) {
+          this.log('sysautostop-skip', 'after showMediaPlayer')
+          return
+        }
         this.resumeSec = this.sec
         try { systemPlayback.control('pause').catch(() => {}) } catch (e) {}
         this.paused = true
@@ -701,8 +706,12 @@ export default {
       else this.page = 'home'
     },
     openPlayer() {
-      if (this.curIndex >= 0) this.playerOpen = true
-      else this.status = '还没有播放歌曲'
+      if (this.curIndex < 0) {
+        this.status = '还没有播放歌曲'
+        return
+      }
+      if (this.sysPlayer) systemPlayback.showMediaPlayer()
+      else this.playerOpen = true
     },
     openRec() {
       this.curSheet = null
@@ -842,7 +851,8 @@ export default {
       if (!it) return
       // 点的正是当前这首（播放中/暂停中）：不从头重播 → 打开播放页；暂停时从 resumeSec 继续
       if (!force && i === this.curIndex && this.curUrl) {
-        this.playerOpen = true
+        if (this.sysPlayer) systemPlayback.showMediaPlayer()
+        else this.playerOpen = true
         if (this.paused) this.pauseOrResume()
         this.log('play-same', i + ' sec=' + this.sec)
         return
@@ -881,7 +891,8 @@ export default {
           await systemPlayback.play(items, i, url)
           this.log('sysplay', 'ok ' + it.name)
           this.status = '系统播放器播放中'
-          this.playerOpen = true
+          systemPlayback.showMediaPlayer()
+          this.log('sysshow', 'showMediaPlayer')
           this.savePlayState()
           return
         } catch (e) {

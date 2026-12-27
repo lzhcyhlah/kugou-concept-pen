@@ -147,6 +147,11 @@ export class SystemPlayback {
     if (action === 'resetPlayer') this.albumKey = ''
     return true
   }
+  showMediaPlayer() {
+    // 官方 2.20.0 mediaPlayerManager 有 showMediaPlayer / showPlayerGuide：打开系统自己的播放器界面
+    this.openedAt = Date.now()
+    try { this.proxyFor().sendCommand('showMediaPlayer', {}) } catch (e) {}
+  }
   async currentInfo() {
     try { return sysReadMedia(await sysCall(this.proxyFor(), 'getCurrentMedia')) } catch (e) { return null }
   }
