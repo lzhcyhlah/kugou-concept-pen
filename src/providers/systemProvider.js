@@ -1,5 +1,7 @@
 ﻿// 系统媒体 Provider 入口（由 aiot-cli 按 app.json "providers" 编译成 providers/systemProvider.js.bin）
 // 协议来自 NetEaseMusic 的 systemProvider.ts（GPL-3.0）
+import { directSongUrl } from '../utils/kugou.js'
+
 const APPID = '8001797098718178'
 const MEDIA_SOURCE = 'kgmusic'
 const SERVICE = 'falcon://8001650599023931/mediaPlayerService'
@@ -100,6 +102,8 @@ class KugouSystemProvider extends Base {
         this.items = queue.items
         this.index = queue.index
         this.first = { index: queue.index, session: queue.firstSession }
+        this.token = queue.token || ''
+        this.userid = queue.userid || ''
         plog('entryAlbum items=' + this.items.length + ' index=' + this.index)
         reply({})
         break
@@ -157,6 +161,16 @@ class KugouSystemProvider extends Base {
       session = first.session
     }
     if (!session) session = { mediaUrl: track.mediaUrl || '', startMs: 0 }
+    if (!session.mediaUrl && track && track.aaId) {
+      // 官方版在 loadMedia 时按需取地址；我们也用 directSongUrl 现场解析
+      try {
+        const info = await directSongUrl(track.aaId, track.albumId, track.hash || '', this.userid, this.token)
+        if (info && info.url) {
+          session = { mediaUrl: info.url, startMs: 0 }
+          if (info.hash) track.hash = info.hash
+        }
+      } catch (e) { plog('resolve err ' + e) }
+    }
     if (!session.mediaUrl) return { status: 8 }
     this.index = at
     const media = mediaFor(track, this.album, at, session)

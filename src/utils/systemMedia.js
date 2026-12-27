@@ -147,6 +147,9 @@ export class SystemPlayback {
     if (action === 'resetPlayer') this.albumKey = ''
     return true
   }
+  async currentInfo() {
+    try { return sysReadMedia(await sysCall(this.proxyFor(), 'getCurrentMedia')) } catch (e) { return null }
+  }
   async position() {
     try { return Number(await sysCall(this.proxyFor(), 'getCurrentPos')) || 0 } catch (e) { return 0 }
   }

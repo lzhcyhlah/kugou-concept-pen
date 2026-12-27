@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.5.1 · 星夜</text>
+              <text class="sdesc">版本 v1.6.0 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.5.1</text>
+              <text class="about-dim">版本 v1.6.0</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.5.1 · 系统播放器修复（官方 v2.20.0 对照：provider 动作 + 退出即停）</text>
+              <text class="about-txt">v1.6.0 · 系统播放器用官方逻辑（全队列/next/prev/seek→system control）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -395,7 +395,7 @@ import {
   directDelPlaylistSongs,
 } from '@/utils/kugou.js'
 import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
-import { systemPlayback } from '@/utils/systemMedia.js'
+import { systemPlayback, parseSysMediaKey } from '@/utils/systemMedia.js'
 import { ICON } from '@/utils/icons.js'
 import fs from 'fs'
 import md5 from '@/utils/md5.js'
@@ -511,7 +511,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.5.1'
+      if (this.page === 'about') return 'v1.6.0'
       return ''
     },
     initial() {
@@ -649,6 +649,15 @@ export default {
       if (this.sysPlayer && systemPlayback.getAlbumKey()) {
         systemPlayback.position().then((ms) => {
           this.sec = Math.floor((Number(ms) || 0) / 1000)
+        })
+        systemPlayback.currentInfo().then((m) => {
+          if (!m) return
+          const pk = parseSysMediaKey(m.media_id_key)
+          if (pk && pk.position >= 0 && pk.position < this.songs.length && pk.position !== this.curIndex) {
+            this.curIndex = pk.position
+            const s = this.songs[pk.position]
+            if (s) { this.curName = s.name; this.curUrl = m.media_url || this.curUrl }
+          }
         })
       }
     }, 1000)
@@ -863,13 +872,13 @@ export default {
       if (this.sysPlayer) {
         try {
           this.status = '交给系统播放器…'
-          const items = [{ id: String(it.hash || it.aaId || ''), source: 'kgmusic', title: it.name || '', artist: it.singer || '', durationMs: 0, mediaUrl: url }]
+          const items = this.songs.map((s, k) => ({ id: String(s.hash || s.aaId || ''), source: 'kgmusic', title: s.name || '', artist: s.singer || '', durationMs: Number(s.duration || 0) * 1000, mediaUrl: k === i ? url : '', aaId: String(s.aaId || ''), albumId: String(s.albumId || ''), hash: String(s.hash || ''), lyricText: '' }))
           this.curIndex = i
           this.curName = it.name
           this.curUrl = url
           this.sec = 0
           this.paused = false
-          await systemPlayback.play(items, 0, url)
+          await systemPlayback.play(items, i, url)
           this.log('sysplay', 'ok ' + it.name)
           this.status = '系统播放器播放中'
           this.playerOpen = true
@@ -1030,6 +1039,14 @@ export default {
       this.savePlayState()
     },
     seekBy(deltaSec) {
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) {
+        const max0 = this.duration ? Math.max(0, this.duration - 1) : 1e9
+        const to0 = Math.max(0, Math.min(max0, this.sec + deltaSec))
+        systemPlayback.control('seekPosition', { position: Math.floor(to0 * 1000) }).catch(() => {})
+        this.sec = to0
+        this.status = '已定位 ' + this.fmtTime(to0)
+        return
+      }
       if (!this.player || !this.curUrl) return
       const max = this.duration ? Math.max(0, this.duration - 1) : 1e9
       const to = Math.max(0, Math.min(max, this.sec + deltaSec))
@@ -1047,6 +1064,7 @@ export default {
       this.log('seek', to + 's')
     },
     cycleRate() {
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) { this.status = '系统播放器不支持倍速'; return }
       const rates = [1, 1.25, 1.5, 2, 0.75]
       let i = rates.indexOf(this.rate)
       if (i < 0) i = 0
@@ -1068,6 +1086,13 @@ export default {
       // 点歌词定位后恢复自动跟随（退出手动浏览的偏移）
       this.lyricShift = 0
       this.lyricManual = false
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) {
+        systemPlayback.control('seekPosition', { position: Math.floor(t * 1000) }).catch(() => {})
+        this.sec = t
+        this.status = '已定位 ' + this.fmtTime(t)
+        this.log('lyric-seek-sys', t + 's')
+        return
+      }
       if (this.paused) {
         this.sec = t
         this.resumeSec = t
@@ -1730,12 +1755,14 @@ export default {
       this.lyricLines = []; this.lyricShift = 0; this.lyricManual = false
     },
     next() {
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) { systemPlayback.control('playNext').catch(() => {}); return }
       const list = this.songs
       if (!list.length) return
       const i = this.curIndex < 0 ? 0 : (this.curIndex + 1) % list.length
       this.playRow(i, true)
     },
     prev() {
+      if (this.sysPlayer && systemPlayback.getAlbumKey()) { systemPlayback.control('playPrev').catch(() => {}); return }
       const list = this.songs
       if (!list.length) return
       const i = this.curIndex <= 0 ? list.length - 1 : this.curIndex - 1

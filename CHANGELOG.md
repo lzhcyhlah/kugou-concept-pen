@@ -1,5 +1,26 @@
 # 更新日志
 
+## v1.6.0 — 2026-12-27
+
+**开启系统播放器 → 整条播放走官方逻辑；关闭 → 自己的 SoundPlayer**（只改 sysPlayer 分支）
+
+- `playRow` 的 sysPlayer 分支：把**全部 songs**（每首 id/title/artist/aaId/albumId/hash）作为队列交给
+  `systemPlayback.play(items, i, url)`（之前只有当前 1 首）
+- provider `entryAlbum` 记下 `queue.token/userid`；`loadMedia` 遇到没有 mediaUrl 的歌（next/prev 切歌）
+  就 import 的 `directSongUrl(aaId, albumId, hash, userid, token)` 现场解析地址
+- 页面控制：
+  - `next()/prev()` → `systemPlayback.control('playNext'/'playPrev')`
+  - `seekBy(delta)` / 点歌词 `seekToLine` → `control('seekPosition', {position: ms})`
+  - `cycleRate` → 系统播放器不支持倍速（提示）
+  - 1s 轮询 `getCurrentPos` 更新 sec 之外，再 `getCurrentMedia` → 解析 `media_id_key` 的 position →
+    回写 `curIndex / curName / curUrl`（系统切歌后界面跟着走）
+- `systemMedia.js` 加 `currentInfo()`（getCurrentMedia）
+- 关掉系统播放器时仍走原来的 SoundPlayer 路径（未改）
+
+> ⚠ 本次构建时**设备断开**（adb devices 为空），v1.6.0 尚未在笔上验证，也未安装到笔（笔上仍是 v1.5.1）。
+
+---
+
 ## v1.5.1 — 2026-12-27
 
 对照**官方版网易云音乐 v2.20.0**（笔上 appid `8001649731775833`，otaVersion 4.20.0）修复系统播放器问题：
