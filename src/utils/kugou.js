@@ -712,7 +712,7 @@ export async function directSheetSongs(id, size) {
   for (let i = 0; i < list.length; i++) {
     const it = list[i] || {}
     if (!it.hash) continue
-    out.push({ name: it.name || it.filename || '', singer: it.singername || it.singer_name || '', hash: it.hash, albumId: it.album_id || '', aaId: '' })
+    out.push({ name: it.name || it.filename || '', singer: it.singername || it.singer_name || '', hash: it.hash, albumId: it.album_id || '', aaId: it.audio_id || it.album_audio_id || '', fileid: it.fileid || it.file_id || '', mixsongid: it.mixsongid || '', })
   }
   return out
 }
@@ -839,5 +839,20 @@ export async function directAddSongToPlaylist(listid, song, token, userid) {
   p.signature = liteSign(p, pr.body)
   const j = await request('https://gateway.kugou.com/cloudlist.service/v6/add_song?' + qs(p), 'POST', liteHeaders(null, p.clienttime), pr.data)
   console.warn('PL|addsong|' + JSON.stringify(j).slice(0, 160))
+  return j
+}
+
+
+/** 直连：从歌单删除歌曲（cloudlist v4 delete_songs，data: [{fileid}]） */
+export async function directDelPlaylistSongs(listid, fileids, token, userid) {
+  const uid = String(userid)
+  const ids = Array.isArray(fileids) ? fileids : String(fileids).split(',')
+  const data = []
+  for (let i = 0; i < ids.length; i++) data.push({ fileid: Number(ids[i]) })
+  const pr = pairOf({ listid: listid, userid: uid, data: data, type: 0, token: token, list_ver: 0 })
+  const p = liteParams({})
+  p.signature = liteSign(p, pr.body)
+  const j = await request('http://cloudlist.service.kugou.com/v4/delete_songs?' + qs(p), 'POST', liteHeaders(null, p.clienttime), pr.data)
+  console.warn('PL|del|' + JSON.stringify(j).slice(0, 160))
   return j
 }

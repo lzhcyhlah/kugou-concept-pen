@@ -1,5 +1,29 @@
 # 更新日志
 
+## v1.3.0 — 2026-12-27
+
+列表的加入与删除：
+
+- **歌曲列表行操作按钮**：每行右侧有「＋」和（仅我的歌单里）「删」
+  - 「＋」→ 打开「加入歌单」选择页（我的歌单列表）→ 点目标歌单 → `add_song` 成功返回原页面
+  - 「删」→ `POST cloudlist.service.kugou.com/v4/delete_songs`
+    body: `{listid, userid, data:[{fileid: Number(fileid)}], type:0, token, list_ver:0}`
+    成功后从当前 songs 移除、刷新我的歌单数量
+  - `directSheetSongs` 的映射补上 `fileid` / `mixsongid` / `aaId`（audio_id）
+  - 当前打开的是哪个「我的歌单」用 `curSheet` 记录（openRec/榜单/搜索会清空）
+- **播放列表（队列）页**每行右侧「×」移除：songs.splice；正在播放的那首不让移除（提示）
+- 新页面 `sheetpick`（加入歌单）→ pageTitle「加入歌单」；goBack 回到来源页
+- 新样式 `.rowact/.rowact-t/.rowdel-t/.qrm/.qrm-t`
+
+### 真机实测（2026-12-27）
+
+- 删歌：`PL|del|{"data":{"pre_list_ver":1,…}}` → `UI|t3|after del n=0`（「词典笔测试歌单」里唯一一首被删成功，count 0）
+- 列加歌：推荐歌曲项没有 `hash` 字段 → `addRowToSheet` 里用 `directSongUrl(aaId, albumId, hash)` 解析并回填 `it.hash`
+  → `UI|t4|page=sheetpick pending={…"hash":"5…"}` → `PL|addsong|{"status":1,…}` → `UI|t5|status=4 个歌单 page=songs`
+- 队列移除：`UI|t6|queue 20->19`
+
+---
+
 ## v1.2.4 — 2026-12-27
 
 「我的」页面 UI 优化（截图确认的问题）：

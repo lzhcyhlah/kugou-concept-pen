@@ -137,6 +137,9 @@
             <div v-for="(it, i) in songs" :key="i" :class="i === curIndex ? 'srow srow-on' : 'srow'" @click="playRow(i)">
               <text :class="i === curIndex ? 'sidx sidx-on' : 'sidx'">{{ i + 1 }}</text>
               <text :class="i === curIndex ? 'sname sname-on' : 'sname'">{{ it.name }} · {{ it.singer }}</text>
+              <div class="tfill"></div>
+              <div class="rowact" @click.stop="addRowToSheet(i)"><text class="rowact-t">＋</text></div>
+              <div v-if="curSheet && curSheet.listid" class="rowact" @click.stop="removeFromSheet(i)"><text class="rowact-t rowdel-t">删</text></div>
             </div>
             <div v-if="!songs.length" class="sempty"><text class="sempty-t">暂无歌曲</text></div>
           </scroller>
@@ -213,8 +216,26 @@
             <div v-for="(it, i) in songs" :key="i" :class="i === curIndex ? 'qrow qrow-on' : 'qrow'" @click="playRow(i)">
               <text class="qidx">{{ i + 1 }}</text>
               <text class="qname">{{ it.name }}</text>
+              <div class="tfill"></div>
+              <div class="qrm" @click.stop="removeFromQueue(i)"><text class="qrm-t">×</text></div>
             </div>
             <div v-if="!songs.length" class="sempty"><text class="sempty-t">播放列表为空，去首页挑首歌吧</text></div>
+          </scroller>
+        </div>
+
+        <!-- 加入歌单（选择目标） -->
+        <div v-else-if="page === 'sheetpick'" class="setpage">
+          <div class="queuehead2">
+            <text class="queue-title">加入歌单 · {{ pendingSong ? pendingSong.name : '' }}</text>
+          </div>
+          <scroller class="list">
+            <div v-for="(sh, i) in mySheets" :key="i" class="msrow" @click="pickSheet(sh)">
+              <text class="midx">{{ i + 1 }}</text>
+              <text class="mname">{{ sh.name }}</text>
+              <text class="mcount">{{ sh.count || 0 }} 首</text>
+              <text class="mchev">›</text>
+            </div>
+            <div v-if="!mySheets.length" class="sempty"><text class="sempty-t">还没有歌单，去「我的」新建</text></div>
           </scroller>
         </div>
 
@@ -242,7 +263,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.2.4 · 星夜</text>
+              <text class="sdesc">版本 v1.3.0 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -314,7 +335,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.2.4</text>
+              <text class="about-dim">版本 v1.3.0</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -322,7 +343,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.2.4 · 「我的」页面 UI 优化</text>
+              <text class="about-txt">v1.3.0 · 列表加入/删除（歌单加歌、删歌、队列移除）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -370,6 +391,7 @@ import {
   downloadTo,
   directCreatePlaylist,
   directAddSongToPlaylist,
+  directDelPlaylistSongs,
 } from '@/utils/kugou.js'
 import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
 import { ICON } from '@/utils/icons.js'
@@ -399,6 +421,9 @@ export default {
       mySheets: [],
       songs: [],
       songsTitle: '',
+      curSheet: null,
+      pendingSong: null,
+      sheetPickFrom: 'songs',
       curIndex: -1,
       curName: '',
       curUrl: '',
@@ -467,6 +492,7 @@ export default {
       if (this.page === 'setplay') return '播放设置'
       if (this.page === 'setdl') return '下载目录'
       if (this.page === 'about') return '关于应用'
+      if (this.page === 'sheetpick') return '加入歌单'
       return '设置'
     },
     pageSub() {
@@ -476,7 +502,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.2.4'
+      if (this.page === 'about') return 'v1.3.0'
       return ''
     },
     initial() {
@@ -623,6 +649,7 @@ export default {
     goBack() {
       if (this.page === 'songs') this.page = this.songsFrom || 'home'
       else if (this.page === 'setplay' || this.page === 'setdl' || this.page === 'about') this.page = 'settings'
+      else if (this.page === 'sheetpick') this.page = this.sheetPickFrom || 'songs'
       else this.page = 'home'
     },
     openPlayer() {
@@ -630,6 +657,7 @@ export default {
       else this.status = '还没有播放歌曲'
     },
     openRec() {
+      this.curSheet = null
       this.songsFrom = 'home'
       this.songs = this.recSongs
       this.songsTitle = '每日推荐'
@@ -726,6 +754,7 @@ export default {
       try {
         const songs = await directSheetSongs(it.id, 60)
         for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
+        this.curSheet = it && it.listid ? it : null
         this.songsFrom = this.page
         this.songs = songs
         this.songsTitle = it.name
@@ -744,6 +773,7 @@ export default {
       try {
         const songs = await directRankSongs(it.id, 60)
         for (let i = 0; i < songs.length; i++) songs[i].type = 'song'
+        this.curSheet = null
         this.songsFrom = 'ranks'
         this.songs = songs
         this.songsTitle = it.name
@@ -987,6 +1017,93 @@ export default {
         this.log('mkdir-err', String(e))
       }
     },
+    async addRowToSheet(i) {
+      const it = this.songs[i]
+      if (!it) return
+      if (!this.token) {
+        this.status = '请先登录'
+        return
+      }
+      if (!it.hash) {
+        // 推荐/搜索列表里没有 hash：先用 directSongUrl 解析（返回的 hash 回填到歌曲对象）
+        this.status = '解析歌曲信息…'
+        try {
+          const info = await directSongUrl(it.aaId, it.albumId, it.hash, this.userId, this.token)
+          if (info && info.hash) it.hash = info.hash
+        } catch (e) {}
+      }
+      if (!it.hash) {
+        this.status = '这首歌缺少 hash，不能收藏'
+        return
+      }
+      this.pendingSong = it
+      if (!this.mySheets.length) await this.loadMySheets()
+      if (!this.mySheets.length) {
+        this.status = '还没有歌单，去「我的」新建'
+        return
+      }
+      this.sheetPickFrom = this.page === 'sheetpick' ? 'songs' : this.page
+      this.page = 'sheetpick'
+    },
+    async pickSheet(sh) {
+      const it = this.pendingSong || this.songs[this.curIndex]
+      if (!it) return
+      this.status = '正在加入「' + sh.name + '」…'
+      try {
+        const lid = sh.listid !== undefined && sh.listid !== '' ? sh.listid : sh.id
+        const r = await directAddSongToPlaylist(lid, { name: it.name, hash: it.hash, albumId: it.albumId, aaId: it.aaId }, this.token, this.userId)
+        const ok = !!(r && (r.status === 1 || r.errcode === 0 || r.error_code === 0))
+        this.log('addsong', JSON.stringify(r).slice(0, 140))
+        this.status = ok ? '已加入：' + sh.name : '加入失败'
+        if (ok) {
+          this.pendingSong = null
+          this.page = this.sheetPickFrom || 'songs'
+          this.loadMySheets()
+        }
+      } catch (e) {
+        this.status = '加入失败'
+        this.log('addsheet-err', String(e))
+      }
+    },
+    async removeFromSheet(i) {
+      const it = this.songs[i]
+      if (!it || !this.curSheet || !this.curSheet.listid) return
+      if (!it.fileid) {
+        this.status = '这首歌没有 fileid，不能删除'
+        this.log('del-nofileid', JSON.stringify(it).slice(0, 120))
+        return
+      }
+      this.status = '删除中…'
+      try {
+        const r = await directDelPlaylistSongs(this.curSheet.listid, [it.fileid], this.token, this.userId)
+        const ok = !!(r && (r.status === 1 || r.errcode === 0 || r.error_code === 0))
+        this.log('delsong', JSON.stringify(r).slice(0, 140))
+        if (ok) {
+          const idx = this.songs.indexOf(it)
+          if (idx >= 0) this.songs.splice(idx, 1)
+          if (this.curIndex >= this.songs.length) this.curIndex = this.songs.length - 1
+          this.listKey++
+          this.status = '已删除：' + it.name
+          this.loadMySheets()
+        } else {
+          this.status = '删除失败'
+        }
+      } catch (e) {
+        this.status = '删除失败'
+        this.log('delsong-err', String(e))
+      }
+    },
+    removeFromQueue(i) {
+      if (i < 0 || i >= this.songs.length) return
+      if (i === this.curIndex) {
+        this.status = '正在播放的歌曲不能移除'
+        return
+      }
+      this.songs.splice(i, 1)
+      if (i < this.curIndex) this.curIndex--
+      this.listKey++
+      this.status = '已从播放列表移除'
+    },
     toggleQueue() {
       this.showQueue = !this.showQueue
       this.showSheetPick = false
@@ -1225,6 +1342,7 @@ export default {
       try {
         const list = await search(k, 1, 20)
         for (let i = 0; i < list.length; i++) list[i].type = 'song'
+        this.curSheet = null
         this.songsFrom = 'home'
         this.songs = list
         this.songsTitle = '搜索：' + k
@@ -1855,6 +1973,36 @@ export default {
   font-size: 4.58vh;
   color: #888890;
   margin-top: 0.83vh;
+}
+.rowact {
+  height: 7.08vh;
+  padding-left: 1.67vh;
+  padding-right: 1.67vh;
+  border-radius: 3.54vh;
+  background-color: #242428;
+  align-items: center;
+  justify-content: center;
+  margin-left: 1.25vh;
+}
+.rowact-t {
+  font-size: 4.58vh;
+  color: #66CCFF;
+}
+.rowdel-t {
+  color: #ff6b6b;
+}
+.qrm {
+  width: 8.33vh;
+  height: 8.33vh;
+  border-radius: 4.17vh;
+  align-items: center;
+  justify-content: center;
+  background-color: #242428;
+  margin-left: 1.25vh;
+}
+.qrm-t {
+  font-size: 5vh;
+  color: #888890;
 }
 .subpage {
   display: flex;
