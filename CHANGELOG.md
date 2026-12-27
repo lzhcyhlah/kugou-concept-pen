@@ -1,5 +1,29 @@
 # 更新日志
 
+## v1.3.2 — 2026-12-27
+
+**点歌词定位歌曲位置**（已有 seekToLine 的完善）：
+
+- `seekToLine(i)`：点击任一行歌词 → 取 `lines[i].t`（clamp 到 [0, duration-1]）→
+  播放中 `quickStop()` + `startAt(t)`；暂停中只改 `sec` / `resumeSec`
+- 新增：定位后 `lyricShift = 0; lyricManual = false` → 退出拖动产生的「手动浏览」偏移，窗口回到当前行
+- 暂停态也记日志 `lyric-seek-paused`；播放态日志 `lyric-seek`
+- 状态栏显示「已定位 mm:ss」
+
+### 真机实测（2026-12-27）
+
+```
+UI|s2|manual shift=3 win=[1..5]                     手动浏览状态
+UI|lyric-seek|37s                                    seekToLine(10) → t=37.21
+UI|s3|after seek call shift=0 manual=false sec=37 status=已定位 0:37
+UI|s4|sec=39 idx=10 shift=0 win=[8,9,10,11,12]       播放继续，高亮/窗口到第 10 行
+UI|s5|paused=true sec=39
+UI|lyric-seek-paused|2 9s
+UI|s6|paused seek sec=9 resume=9 status=已定位 0:09 idx=1  暂停态也能定位
+```
+
+---
+
 ## v1.3.1 — 2026-12-27
 
 **歌词可以滑动了**
