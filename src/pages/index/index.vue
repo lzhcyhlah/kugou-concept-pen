@@ -52,6 +52,7 @@
           <div v-else class="lyric-body">
             <div v-for="l in lyricWindow" :key="l.i" :class="l.on ? 'lyrow lyrow-on' : 'lyrow'" @click="seekToLine(l.i)">
               <text :class="l.on ? 'lytext lytext-on' : 'lytext'">{{ l.text }}</text>
+              <text v-if="l.trans" :class="l.on ? 'lytrans lytrans-on' : 'lytrans'">{{ l.trans }}</text>
             </div>
           </div>
         </div>
@@ -264,7 +265,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.6.3 · 星夜</text>
+              <text class="sdesc">版本 v1.6.4 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +337,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.6.3</text>
+              <text class="about-dim">版本 v1.6.4</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +345,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.6.3 · sysPlayer 模式改用系统播放器 UI（showMediaPlayer）</text>
+              <text class="about-txt">v1.6.4 · 双语歌词（原文 + 译文）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -396,6 +397,7 @@ import {
 } from '@/utils/kugou.js'
 import { screenSize, vh, contentWidthPx } from '@/utils/viewport.js'
 import { systemPlayback, parseSysMediaKey } from '@/utils/systemMedia.js'
+import { parseLrcText } from '@/utils/kugou.js'
 import { ICON } from '@/utils/icons.js'
 import fs from 'fs'
 import md5 from '@/utils/md5.js'
@@ -511,7 +513,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.6.3'
+      if (this.page === 'about') return 'v1.6.4'
       return ''
     },
     initial() {
@@ -569,7 +571,7 @@ export default {
       if (end - start < 5 && n >= 5) start = n - 5
       const out = []
       for (let i = start; i < end; i++) {
-        out.push({ i: i, text: lines[i].text, on: i === idx })
+        out.push({ i: i, text: lines[i].text, trans: lines[i].trans || '', on: i === idx })
       }
       return out
     },
@@ -2627,11 +2629,21 @@ export default {
 }
 .lyrow {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
+  align-items: center;
   width: 100%;
   justify-content: center;
   padding-top: 1.25vh;
   padding-bottom: 1.25vh;
+}
+.lytrans {
+  font-size: 3.75vh;
+  color: #7c7d86;
+  text-align: center;
+  margin-top: 0.42vh;
+}
+.lytrans-on {
+  color: #9FDFFF;
 }
 .lytext {
   font-size: 5.42vh;

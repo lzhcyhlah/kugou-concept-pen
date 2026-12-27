@@ -504,7 +504,7 @@ function b64ToText(b64) {
   return out
 }
 
-function parseLrcText(txt) {
+export function parseLrcText(txt) {
   const lines = []
   const arr = String(txt).split('\n')
   for (let i = 0; i < arr.length; i++) {
@@ -523,7 +523,21 @@ function parseLrcText(txt) {
       if (text) lines.push({ t: Number(m[1]) / 1000, text: text })
     }
   }
-  return lines
+  const out = []
+  for (let q = 0; q < lines.length; q++) {
+    const ln = lines[q]
+    const prev = out.length ? out[out.length - 1] : null
+    if (prev && Math.abs(prev.t - ln.t) < 0.01 && ln.text !== prev.text && !prev.trans) {
+      prev.trans = ln.text
+      continue
+    }
+    if (prev && q + 1 < lines.length && Math.abs(lines[q + 1].t - ln.t) < 0.01) {
+      prev.trans = ln.text
+      continue
+    }
+    out.push({ t: ln.t, text: ln.text, trans: '' })
+  }
+  return out
 }
 
 /** 直连歌词：krcs.kugou.com 搜 → lyrics.kugou.com 下（base64 LRC） */
