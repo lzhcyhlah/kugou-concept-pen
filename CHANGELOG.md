@@ -17,7 +17,23 @@
 - `systemMedia.js` 加 `currentInfo()`（getCurrentMedia）
 - 关掉系统播放器时仍走原来的 SoundPlayer 路径（未改）
 
-> ⚠ 本次构建时**设备断开**（adb devices 为空），v1.6.0 尚未在笔上验证，也未安装到笔（笔上仍是 v1.5.1）。
+### 真机实测（2026-12-27 14:56，设备中途断开后重连）
+
+```
+SYS|playAlbum accepted true
+PROV|cmd entryAlbum → loadMedia at=0 陷阱 → notifyMediaPlayAction → downloadSubtitleFile
+UI|sysplay|ok 陷阱
+UI|s1|sec=2 idx=0 name=陷阱 album=my5hvsjf-1        ← 全队列 handoff OK
+UI|s2|next()  → control('playNext')
+（之后没有任何 PROV|cmd loadMedia，s3 仍 idx=0 name=陷阱）     ← playNext 没生效
+UI|s4|seekBy30 sec=33 → control('seekPosition',{position:33000})
+SyntaxError: unexpected token: 'undefined' （14:56:26/27）       ← seek 又触发了
+UI|s5|sec=33 dur=0
+```
+
+结论：v1.6.0 **只验证到「整队列交给系统 + 系统在播」**；`next/prev` 的 system control 没有让系统调 provider 的
+`loadMedia`，`seekPosition` 触发系统侧 JSON.parse(undefined) SyntaxError —— **尚未跑通**，下一步继续查
+官方 2.20.0 的 control 调用参数/命令名（playNext vs playNextMedia 等）与 seek 参数 shape。
 
 ---
 
