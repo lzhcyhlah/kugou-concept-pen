@@ -237,7 +237,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.2.1 · 星夜</text>
+              <text class="sdesc">版本 v1.2.2 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -291,15 +291,52 @@
           </div>
         </div>
 
-        <!-- 关于 -->
-        <div v-else-if="page === 'about'" class="settings">
-          <div class="scol" :style="{ width: layout.setCol + 'px' }">
-            <text class="sh">关于</text>
-            <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.2.1 · 非官方客户端</text>
-            <text class="sline2">作者：星夜</text>
-            <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm</text>
-          </div>
+        <!-- 关于（仿 NetEaseMusic 关于应用页：卡片流） -->
+        <div v-else-if="page === 'about'" class="aboutpage">
+          <scroller class="about-scroll" :show-scrollbar="false">
+            <div class="about-card">
+              <text class="about-h">开源致谢</text>
+              <text class="about-lic">MoeKoeMusic（GPL-2.0）</text>
+              <text class="about-txt">开源酷狗客户端。本项目的功能与界面参考了该项目。</text>
+              <text class="about-lic">KuGouMusicApi（MIT）</text>
+              <text class="about-txt">酷狗接口实现。本项目的签名与接口调研参考了该项目。</text>
+              <text class="about-lic">BetterPenNcm（GPL-3.0）</text>
+              <text class="about-txt">作者 hxabcd。我们的侧边导航、播放器布局与多机型适配参考了它。</text>
+              <text class="about-lic">PenMusic（MIT）· NetEaseMusic（GPL-3.0）</text>
+              <text class="about-txt">词典笔音乐客户端的播放与界面思路参考。</text>
+              <text class="about-lic">本项目</text>
+              <text class="about-txt">github.com/lzhcyhlah/kugou-concept-pen（GPL-3.0 开源）</text>
+            </div>
+
+            <div class="about-card">
+              <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
+              <text class="about-dim">版本 v1.2.2</text>
+              <text class="about-dim">应用 ID：8001797098718178</text>
+              <text class="about-dim">作者：星夜</text>
+              <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
+            </div>
+
+            <div class="about-card">
+              <text class="about-h">更新日志</text>
+              <text class="about-txt">v1.2.2 · 关于页仿 NetEaseMusic 卡片流排版</text>
+              <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
+              <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
+              <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
+              <text class="about-txt">v1.0.7 · 播放优化（定位 / 倍速 / 进度）</text>
+              <text class="about-txt">v1.0.5 · 全直连，不依赖云函数</text>
+            </div>
+
+            <div class="about-card">
+              <text class="about-h">路径信息</text>
+              <text class="about-txt">数据目录：{{ appDataDir }}</text>
+              <text class="about-txt">下载目录：{{ dlDir }}</text>
+            </div>
+
+            <div class="about-card">
+              <text class="about-h">反馈与交流</text>
+              <text class="about-txt">遇到问题或想要新功能，欢迎在 PStore 或 GitHub Issues 反馈。</text>
+            </div>
+          </scroller>
         </div>
 
       </div>
@@ -406,6 +443,9 @@ export default {
         searchW: Math.round(c * 0.15),
       }
     },
+    appDataDir() {
+      return $dataDir
+    },
     inSettings() {
       return ['settings', 'setplay', 'setdl', 'about'].indexOf(this.page) >= 0
     },
@@ -419,7 +459,7 @@ export default {
       if (this.page === 'settings') return '设置'
       if (this.page === 'setplay') return '播放设置'
       if (this.page === 'setdl') return '下载目录'
-      if (this.page === 'about') return '关于'
+      if (this.page === 'about') return '关于应用'
       return '设置'
     },
     pageSub() {
@@ -429,7 +469,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.2.1'
+      if (this.page === 'about') return 'v1.2.2'
       return ''
     },
     initial() {
@@ -1720,6 +1760,50 @@ export default {
 .setrow-arrow {
   font-size: 8.33vh;
   color: #888890;
+}
+.aboutpage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-left: 0.83vh;
+  padding-right: 3.33vh;
+  padding-bottom: 2.5vh;
+}
+.about-scroll {
+  flex: 1;
+  width: 100%;
+}
+.about-card {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 2.5vh;
+  padding: 3.33vh 4.17vh;
+  background-color: #1a1b1f;
+  border-radius: 5vh;
+}
+.about-h {
+  font-size: 5.42vh;
+  color: #66CCFF;
+  margin-bottom: 1.25vh;
+}
+.about-lic {
+  font-size: 5.42vh;
+  color: #ffffff;
+  margin-top: 1.25vh;
+}
+.about-txt {
+  font-size: 4.58vh;
+  color: #b9b9c0;
+  margin-top: 0.83vh;
+}
+.about-brand {
+  font-size: 8.33vh;
+  color: #9FDFFF;
+}
+.about-dim {
+  font-size: 4.58vh;
+  color: #888890;
+  margin-top: 0.83vh;
 }
 .settings {
   display: flex;

@@ -1,5 +1,22 @@
 # 更新日志
 
+## v1.2.2 — 2026-12-27
+
+**「关于」页仿 NetEaseMusic 的 aboutPage 重做**：顶部「关于应用」标题 + 可滚动卡片流
+
+| 卡片 | 内容 |
+|---|---|
+| 开源致谢 | MoeKoeMusic(GPL-2.0) · KuGouMusicApi(MIT) · BetterPenNcm(GPL-3.0) · PenMusic(MIT) · NetEaseMusic(GPL-3.0) · 本项目 GitHub 链接 (GPL-3.0) |
+| 应用信息 | 酷狗概念版 · 词典笔移植版 / 版本 v1.2.2 / 应用 ID 8001797098718178 / 作者 星夜 / 非官方声明 |
+| 更新日志 | 各版本简要 |
+| 路径信息 | 数据目录 `$dataDir` / 下载目录 `dlDir` |
+| 反馈与交流 | PStore / GitHub Issues |
+
+- 样式：卡片 `#1a1b1f` 圆角 5vh；区块标题强调蓝 `#66CCFF`；正文 `#b9b9c0`；品牌名 `#9FDFFF`
+- 页面 title = 关于应用，pageSub = v1.2.2
+
+---
+
 ## v1.2.1 — 2026-12-27
 
 按 BetterPenNcm 的导航方式重构：
