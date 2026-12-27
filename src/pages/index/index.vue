@@ -84,10 +84,10 @@
           <text class="t-title">{{ pageTitle }}</text>
           <text class="t-sub">{{ pageSub }}</text>
           <div class="tfill"></div>
-          <div class="sbox" :style="{ width: layout.searchW + 'px' }" @click="openKeyboard">
+          <div v-if="showSearch" class="sbox" :style="{ width: layout.searchW + 'px' }" @click="openKeyboard">
             <text class="sbox-t">{{ kw || '搜索歌曲' }}</text>
           </div>
-          <div class="sgo" @click="doSearch"><text class="sgo-t">搜索</text></div>
+          <div v-if="showSearch" class="sgo" @click="doSearch"><text class="sgo-t">搜索</text></div>
           <text class="t-status">{{ status }}</text>
         </div>
 
@@ -237,7 +237,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.2.2 · 星夜</text>
+              <text class="sdesc">版本 v1.2.3 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -245,50 +245,49 @@
         </div>
 
         <!-- 播放设置 -->
-        <div v-else-if="page === 'setplay'" class="settings">
-          <div class="scol" :style="{ width: layout.setCol + 'px' }">
-            <text class="sh">播放设置</text>
-            <div class="srow2" @click="toggleSetting('autoStop')">
-              <div class="scol2">
-                <text class="sname">退出即停</text>
-                <text class="sdesc">离开应用时自动停止播放</text>
+        <div v-else-if="page === 'setplay'" class="subpage">
+          <div class="optgroup">
+            <div class="optrow" @click="toggleSetting('autoStop')">
+              <div class="opttext">
+                <text class="opttitle">退出即停</text>
+                <text class="optsub">离开应用时自动停止播放</text>
               </div>
               <div class="tfill"></div>
               <div :class="autoStop ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ autoStop ? '开' : '关' }}</text></div>
             </div>
-            <div class="srow2" @click="toggleSetting('showLyric')">
-              <div class="scol2">
-                <text class="sname">显示歌词</text>
-                <text class="sdesc">播放页显示滚动歌词（需联网）</text>
+            <div class="optrow" @click="toggleSetting('showLyric')">
+              <div class="opttext">
+                <text class="opttitle">显示歌词</text>
+                <text class="optsub">播放页显示滚动歌词（需联网）</text>
               </div>
               <div class="tfill"></div>
               <div :class="showLyric ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ showLyric ? '开' : '关' }}</text></div>
             </div>
-            <div class="srow2" @click="toggleSetting('sysPlayer')">
-              <div class="scol2">
-                <text class="sname">系统播放器</text>
-                <text class="sdesc">使用系统媒体服务（实验性）</text>
+            <div class="optrow" @click="toggleSetting('sysPlayer')">
+              <div class="opttext">
+                <text class="opttitle">系统播放器</text>
+                <text class="optsub">使用系统媒体服务（实验性）</text>
               </div>
               <div class="tfill"></div>
               <div :class="sysPlayer ? 'sw sw-on' : 'sw'"><text class="sw-t">{{ sysPlayer ? '开' : '关' }}</text></div>
             </div>
           </div>
+          <text class="opthint">点一行即可切换开关</text>
         </div>
 
         <!-- 下载目录 -->
-        <div v-else-if="page === 'setdl'" class="settings">
-          <div class="scol" :style="{ width: layout.setCol + 'px' }">
-            <text class="sh">下载目录</text>
-            <div class="srow2" @click="cycleDownloadDir">
-              <div class="scol2">
-                <text class="sname">{{ dlDirLabel }}</text>
-                <text class="sdesc">{{ dlDir }}</text>
+        <div v-else-if="page === 'setdl'" class="subpage">
+          <div class="optgroup">
+            <div class="optrow" @click="cycleDownloadDir">
+              <div class="opttext">
+                <text class="opttitle">{{ dlDirLabel }}</text>
+                <text class="optsub">{{ dlDir }}</text>
               </div>
               <div class="tfill"></div>
-              <div class="sw"><text class="sw-t">切换</text></div>
+              <div class="optbtn"><text class="optbtn-t">切换</text></div>
             </div>
-            <text class="sdesc">点「切换」轮换：Music/KuGou（默认）→ /userdisk/Download → 应用数据</text>
           </div>
+          <text class="opthint">点「切换」轮换：Music/KuGou（默认）→ /userdisk/Download → 应用数据</text>
         </div>
 
         <!-- 关于（仿 NetEaseMusic 关于应用页：卡片流） -->
@@ -310,7 +309,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.2.2</text>
+              <text class="about-dim">版本 v1.2.3</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -318,7 +317,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.2.2 · 关于页仿 NetEaseMusic 卡片流排版</text>
+              <text class="about-txt">v1.2.3 · 设置子页 UI 修复（整宽选项卡片）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -446,6 +445,9 @@ export default {
     appDataDir() {
       return $dataDir
     },
+    showSearch() {
+      return ['home', 'songs', 'sheets', 'ranks', 'mine', 'queue'].indexOf(this.page) >= 0
+    },
     inSettings() {
       return ['settings', 'setplay', 'setdl', 'about'].indexOf(this.page) >= 0
     },
@@ -469,7 +471,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.2.2'
+      if (this.page === 'about') return 'v1.2.3'
       return ''
     },
     initial() {
@@ -603,6 +605,7 @@ export default {
         this.refreshVip()
         if (this.token) this.loadMySheets()
       }
+      if (['settings', 'setplay', 'setdl', 'about'].indexOf(p) >= 0) this.status = ''
       this.page = p
     },
     railTop() {
@@ -1804,6 +1807,61 @@ export default {
   font-size: 4.58vh;
   color: #888890;
   margin-top: 0.83vh;
+}
+.subpage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-left: 0.83vh;
+  padding-right: 3.33vh;
+  padding-bottom: 2.5vh;
+}
+.optgroup {
+  display: flex;
+  flex-direction: column;
+  background-color: #1a1b1f;
+  border-radius: 5vh;
+  padding-left: 5vh;
+  padding-right: 5vh;
+}
+.optrow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 16.67vh;
+  flex: none;
+}
+.opttext {
+  display: flex;
+  flex-direction: column;
+}
+.opttitle {
+  font-size: 6.25vh;
+  color: #ffffff;
+}
+.optsub {
+  font-size: 4.17vh;
+  color: #7c7d86;
+  margin-top: 0.42vh;
+}
+.opthint {
+  font-size: 4.17vh;
+  color: #7c7d86;
+  margin-top: 1.67vh;
+  padding-left: 1.67vh;
+}
+.optbtn {
+  height: 9.17vh;
+  padding-left: 3.33vh;
+  padding-right: 3.33vh;
+  background-color: #242424;
+  border-radius: 4.58vh;
+  align-items: center;
+  justify-content: center;
+}
+.optbtn-t {
+  font-size: 5vh;
+  color: #66CCFF;
 }
 .settings {
   display: flex;
