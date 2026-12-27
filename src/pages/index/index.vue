@@ -264,7 +264,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.3.2 · 星夜</text>
+              <text class="sdesc">版本 v1.3.3 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -336,7 +336,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.3.2</text>
+              <text class="about-dim">版本 v1.3.3</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -344,7 +344,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.3.2 · 点歌词定位歌曲位置（定位后复位手动偏移）</text>
+              <text class="about-txt">v1.3.3 · 修复退出即停（__player 未赋值）</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -508,7 +508,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.3.2'
+      if (this.page === 'about') return 'v1.3.3'
       return ''
     },
     initial() {
@@ -1402,6 +1402,16 @@ export default {
         this.autoNext()
       })
       this.player = p
+      // app.js 的 onHide 通过 $falcon.__player 停止播放（之前没赋值 → hasPlayer=false，退出即停从未生效）
+      $falcon.__player = p
+      $falcon.__onAutoStopCb = () => {
+        this.resumeSec = this.sec
+        this.manualStop = true
+        this.stopAt = Date.now()
+        if (!this.paused) this.status = '已停止（退出即停）'
+        this.paused = true
+        this.log('autostop', 'sec=' + this.sec)
+      }
       return p
     },
     // ---------- 搜索 ----------

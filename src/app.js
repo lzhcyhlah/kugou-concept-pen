@@ -41,6 +41,10 @@ class App extends $falcon.App {
       const autoStop = $falcon.__autoStop !== false
       console.warn('APP|onHide autoStop=' + autoStop + ' hasPlayer=' + !!p)
       if (autoStop && p) {
+        // 先让页面把状态标记为「已停止」（manualStop/stopAt/paused），避免 end 回声被当成播完自动下一首
+        try {
+          if (typeof $falcon.__onAutoStopCb === 'function') $falcon.__onAutoStopCb()
+        } catch (e) {}
         try { p.quickStop() } catch (e) {}
         try { p.stop() } catch (e) {}
         console.warn('APP|onHide stopped')

@@ -1,5 +1,30 @@
 # 更新日志
 
+## v1.3.3 — 2026-12-27
+
+**修复「退出即停」不生效**：
+
+- 真机日志每次都是 `APP|onHide autoStop=true hasPlayer=false` —— app.js 读 `$falcon.__player`，
+  但 `ensurePlayer()` 创建 `SoundPlayer` 后**从未把它赋给 `$falcon.__player`**（grep 到 0 处赋值）
+- 修复：`ensurePlayer()` 里 `$falcon.__player = p`
+- 同时注册 `$falcon.__onAutoStopCb`：设 `resumeSec = sec`、`manualStop = true`、`stopAt = Date.now()`、
+  `paused = true`、状态「已停止（退出即停）」、日志 `UI|autostop|sec=…`
+- `app.js` onHide：先调 `$falcon.__onAutoStopCb()`，再 `p.quickStop(); p.stop()` → 停下的 end 回声被
+  `stopAt` 2.5s 窗口吞掉，不会误触发自动下一首；回到应用后按播放从 `resumeSec` 续播
+
+### 真机实测（2026-12-27，用 /dev/input/event2 发 KEY_HOME 触发真实 onHide）
+
+```
+（修复前）APP|onHide autoStop=true hasPlayer=false    ← 从未停过
+（修复后·开）APP|onHide autoStop=true hasPlayer=true
+　　　　　　UI|autostop|sec=5
+　　　　　　APP|onHide stopped
+　　　　　　SoundPlayer progress 停在 13:52:46（hide 13:52:51），之后无新 progress
+（修复后·关）APP|onHide autoStop=false hasPlayer=true  ← 无 stopped，进度继续
+```
+
+---
+
 ## v1.3.2 — 2026-12-27
 
 **点歌词定位歌曲位置**（已有 seekToLine 的完善）：
