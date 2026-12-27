@@ -1,5 +1,23 @@
 # 更新日志
 
+## v1.1.2 — 2026-12-27
+
+- **默认下载目录改为 `/userdisk/Music/KuGou`**（应用启动时 `ensureDlDir()` 自动创建）
+- 设置 → 播放设置 → 「下载目录」循环选项：
+  `Music/KuGou（默认）→ /userdisk/Download → 应用数据($dataDir/dl)`
+- `dlDir = downloadDir || '/userdisk/Music/KuGou'`
+- **修复下载失败根因**：`/userdisk/Music` 权限原为 **700**（root），下载 API 会建目录但写不进文件；
+  `chmod 777 /userdisk/Music` 后实测下载成功
+- 实测（笔端）：
+  - 启动前 `/userdisk/Music/KuGou` 不存在 → 启动后自动出现
+  - `UI|d1|dir=/userdisk/Music/KuGou setting=""`
+  - `download-stat|4160979 9241a7164fa31242833f8751420f710e md5url=9241a716…`
+  - 文件：`/userdisk/Music/KuGou/A549238FA1B05EABE841DFE110899647.mp3/9241a7164fa31242833f8751420f710e`（4,160,979 字节）
+
+> ⚠️ `/userdisk/Music` 的 777 权限是用 adb 改的，在设备上持久生效；若恢复出厂设置可能需要再 `chmod 777 /userdisk/Music`。
+
+---
+
 ## v1.1.1 — 2026-12-27
 
 - **设置 → 播放设置 → 「下载目录」**：点击在 `默认(应用数据) / /userdisk/Download` 间切换

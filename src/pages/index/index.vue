@@ -197,7 +197,7 @@
           <div class="scol" :style="{ width: layout.setCol + 'px' }">
             <text class="sh">关于</text>
             <text class="sline">酷狗概念版 · 词典笔移植版</text>
-            <text class="sline2">v1.1.1 · 非官方客户端</text>
+            <text class="sline2">v1.1.2 · 非官方客户端</text>
             <text class="sline2">作者：星夜</text>
             <text class="sline2">鸣谢：MoeKoeMusic、KuGouMusicApi、BetterPenNcm（界面参考）</text>
           </div>
@@ -316,7 +316,7 @@ export default {
       if (this.page === 'sheets') return this.recSheets.length + ' 个'
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
-      return 'v1.1.1'
+      return 'v1.1.2'
     },
     initial() {
       const n = this.nick || 'M'
@@ -385,10 +385,11 @@ export default {
       return '下载'
     },
     dlDir() {
-      return this.downloadDir || ($dataDir + '/dl')
+      return this.downloadDir || '/userdisk/Music/KuGou'
     },
     dlDirLabel() {
-      if (!this.downloadDir) return '默认'
+      if (!this.downloadDir) return 'Music/KuGou'
+      if (this.downloadDir === $dataDir + '/dl') return '应用数据'
       return this.downloadDir.replace('/userdisk/', '')
     },
   },
@@ -420,6 +421,7 @@ export default {
     this.pollTimer = null
     this.loadDownloaded()
     this.loadSettings().then(() => {
+      this.ensureDlDir()
       if (TEST_AUTO) this.autoTest()
       else this.loadDiscover()
     })
@@ -792,14 +794,29 @@ export default {
       this.log('lyric-seek', t + 's')
     },
     cycleDownloadDir() {
-      const opts = ['', '/userdisk/Download']
+      const opts = ['', '/userdisk/Download', $dataDir + '/dl']
       let i = opts.indexOf(this.downloadDir || '')
       if (i < 0) i = 0
       this.downloadDir = opts[(i + 1) % opts.length]
       this.saveSettings()
+      this.ensureDlDir()
       this.loadDownloaded()
       this.status = '下载目录：' + this.dlDirLabel
       this.log('dldir', this.dlDir)
+    },
+    async ensureDlDir() {
+      try {
+        const dir = this.dlDir
+        try { await fs.mkdir(dir) } catch (e) {}
+        try {
+          await fs.stat(dir)
+        } catch (e) {
+          try { await fs.mkdir('/userdisk/Music') } catch (e2) {}
+          try { await fs.mkdir(dir) } catch (e2) {}
+        }
+      } catch (e) {
+        this.log('mkdir-err', String(e))
+      }
     },
     toggleDownload() {
       const it = this.songs[this.curIndex]
