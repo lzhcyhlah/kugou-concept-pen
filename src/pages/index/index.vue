@@ -173,8 +173,10 @@
           <div v-else class="minewrap">
             <div class="acct">
               <div class="avatar"><text class="avatar-t">{{ initial }}</text></div>
-              <text class="acct-nick">{{ nick || '未登录' }}</text>
-              <text class="acct-vip">{{ token ? vipLabel : '扫码登录后可领取 VIP' }}</text>
+              <div class="acct-info">
+                <text class="acct-nick">{{ nick || '未登录' }}</text>
+                <text :class="token ? 'acct-vip acct-vip-on' : 'acct-vip'">{{ token ? vipLabel : '扫码登录后可领取 VIP' }}</text>
+              </div>
               <div class="tfill"></div>
               <div v-if="!token" class="abtn abtn-main" @click="doLogin"><text class="abtn-t">扫码登录</text></div>
               <div v-else class="abtn" @click="logout"><text class="abtn-t">退出</text></div>
@@ -182,14 +184,17 @@
               <div v-if="token" class="abtn abtn-main" @click="doClaim('ad')"><text class="abtn-t">看广告领VIP</text></div>
             </div>
             <div class="mine-h">
-              <text class="mine-h-t">我的歌单 · {{ mySheets.length }}</text>
+              <text class="mine-h-t">我的歌单</text>
+              <text class="mine-h-n">{{ mySheets.length }}</text>
               <div class="tfill"></div>
               <div class="mine-new" @click="newPlaylist"><text class="mine-new-t">＋ 新建歌单</text></div>
             </div>
             <scroller class="list mine-list">
-              <div v-for="(it, i) in mySheets" :key="i" class="srow" @click="openSheet(it)">
-                <text class="sidx">{{ i + 1 }}</text>
-                <text class="sname">{{ it.name }}</text>
+              <div v-for="(it, i) in mySheets" :key="i" class="msrow" @click="openSheet(it)">
+                <text class="midx">{{ i + 1 }}</text>
+                <text class="mname">{{ it.name }}</text>
+                <text class="mcount">{{ it.count || 0 }} 首</text>
+                <text class="mchev">›</text>
               </div>
               <div v-if="!mySheets.length" class="sempty"><text class="sempty-t">{{ token ? '暂无歌单' : '登录后显示你的歌单' }}</text></div>
             </scroller>
@@ -237,7 +242,7 @@
             <image class="setrow-ico" :src="icons.note" />
             <div class="scol2">
               <text class="setrow-t">关于</text>
-              <text class="sdesc">版本 v1.2.3 · 星夜</text>
+              <text class="sdesc">版本 v1.2.4 · 星夜</text>
             </div>
             <div class="tfill"></div>
             <text class="setrow-arrow">›</text>
@@ -309,7 +314,7 @@
 
             <div class="about-card">
               <text class="about-brand">酷狗概念版 · 词典笔移植版</text>
-              <text class="about-dim">版本 v1.2.3</text>
+              <text class="about-dim">版本 v1.2.4</text>
               <text class="about-dim">应用 ID：8001797098718178</text>
               <text class="about-dim">作者：星夜</text>
               <text class="about-txt">非官方第三方客户端，与酷狗音乐官方无关，仅供学习与个人使用。</text>
@@ -317,7 +322,7 @@
 
             <div class="about-card">
               <text class="about-h">更新日志</text>
-              <text class="about-txt">v1.2.3 · 设置子页 UI 修复（整宽选项卡片）</text>
+              <text class="about-txt">v1.2.4 · 「我的」页面 UI 优化</text>
               <text class="about-txt">v1.2.1 · 侧栏播放列表入口；设置改菜单页 + 子页面</text>
               <text class="about-txt">v1.2.0 · 新建歌单、收藏到歌单、播放全部</text>
               <text class="about-txt">v1.1.0 · 图标侧栏、歌词窗口、下载</text>
@@ -471,7 +476,7 @@ export default {
       if (this.page === 'ranks') return this.ranks.length + ' 个'
       if (this.page === 'mine') return this.token ? this.nick || '' : ''
       if (this.page === 'queue') return this.songs.length + ' 首'
-      if (this.page === 'about') return 'v1.2.3'
+      if (this.page === 'about') return 'v1.2.4'
       return ''
     },
     initial() {
@@ -1619,34 +1624,41 @@ export default {
   display: flex;
   flex-direction: row;
   align-items: center;
-  height: 21.67vh;
-  padding-left: 4.17vh;
-  padding-right: 4.17vh;
+  height: 19.17vh;
+  padding-left: 3.75vh;
+  padding-right: 3.33vh;
   background-color: #1a1b1f;
   border-radius: 5vh;
   flex: none;
 }
+.acct-info {
+  display: flex;
+  flex-direction: column;
+  margin-left: 3.33vh;
+}
 .avatar {
-  width: 15vh;
-  height: 15vh;
-  border-radius: 7.5vh;
+  width: 12.5vh;
+  height: 12.5vh;
+  border-radius: 6.25vh;
   background-color: #2f6bff;
   align-items: center;
   justify-content: center;
 }
 .avatar-t {
-  font-size: 7.08vh;
+  font-size: 6.25vh;
   color: #ffffff;
 }
 .acct-nick {
-  font-size: 7.08vh;
+  font-size: 6.67vh;
   color: #ffffff;
-  margin-left: 4.17vh;
 }
 .acct-vip {
-  font-size: 5vh;
+  font-size: 4.58vh;
   color: #888890;
-  margin-left: 4.17vh;
+  margin-top: 0.42vh;
+}
+.acct-vip-on {
+  color: #F5C451;
 }
 .abtn {
   height: 12.5vh;
@@ -1666,11 +1678,47 @@ export default {
   color: #ffffff;
 }
 .mine-h {
-  font-size: 5.42vh;
-  color: #888890;
-  margin-top: 2.5vh;
-  margin-bottom: 0.83vh;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 11.67vh;
+  flex: none;
+  margin-top: 1.25vh;
   padding-left: 2.5vh;
+  padding-right: 0.83vh;
+}
+.mine-h-n {
+  font-size: 4.58vh;
+  color: #66CCFF;
+  margin-left: 1.25vh;
+}
+.msrow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 14.58vh;
+  padding-left: 3.33vh;
+  padding-right: 2.5vh;
+  border-radius: 4.17vh;
+}
+.midx {
+  width: 8.33vh;
+  font-size: 4.58vh;
+  color: #888890;
+}
+.mname {
+  font-size: 6.25vh;
+  color: #ffffff;
+  flex: 1;
+}
+.mcount {
+  font-size: 4.58vh;
+  color: #888890;
+}
+.mchev {
+  font-size: 6.25vh;
+  color: #666670;
+  margin-left: 1.67vh;
 }
 .mine-list {
   flex: 1;
@@ -1929,8 +1977,8 @@ export default {
   color: #66CCFF;
 }
 .mine-h-t {
-  font-size: 5.42vh;
-  color: #888890;
+  font-size: 6.25vh;
+  color: #ffffff;
 }
 .mine-new {
   height: 8.33vh;
